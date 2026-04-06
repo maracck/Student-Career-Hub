@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/employer_nav_graph"
+    app:startDestination="@id/nav_employer_home">
+
+    <fragment
+        android:id="@+id/nav_employer_home"
+        android:name="com.example.studentcareerhub.ui.employer.EmployerHomeFragment"
+        android:label="Jobs"
+        tools:layout="@layout/fragment_employer_home" />
+
+    <fragment
+        android:id="@+id/nav_employer_messages"
+        android:name="com.example.studentcareerhub.ui.chat.ChatListFragment"
+        android:label="Messages"
+        tools:layout="@layout/fragment_chat_list" />
+
+    <fragment
+        android:id="@+id/nav_employer_profile"
+        android:name="com.example.studentcareerhub.ui.employer.EmployerProfileFragment"
+        android:label="Profile"
+        tools:layout="@layout/fragment_employer_profile" />
+</navigation>

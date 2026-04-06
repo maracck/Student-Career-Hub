@@ -1,6 +1,7 @@
-package com.example.studentcareerhub;
+package com.example.studentcareerhub.ui.common;
 
 import android.os.Bundle;
+import com.example.studentcareerhub.R;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;

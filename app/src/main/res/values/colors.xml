@@ -1,5 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand Colors -->
+    <color name="primary">#4F46E5</color> <!-- Indigo 600 -->
+    <color name="primary_dark">#3730A3</color> <!-- Indigo 800 -->
+    <color name="primary_light">#EEF2F6</color> <!-- Indigo Light -->
+    <color name="secondary">#10B981</color> <!-- Emerald 500 -->
+    <color name="secondary_dark">#047857</color> <!-- Emerald 700 -->
+    
+    <!-- Neutral Colors -->
+    <color name="background">#F8FAFC</color> <!-- Slate 50 -->
+    <color name="surface">#FFFFFF</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="on_background">#0F172A</color> <!-- Slate 900 -->
+    <color name="on_surface">#0F172A</color> <!-- Slate 900 -->
+    
+    <!-- Text and Borders -->
+    <color name="text_primary">#0F172A</color> <!-- Slate 900 -->
+    <color name="text_secondary">#475569</color> <!-- Slate 600 -->
+    <color name="text_placeholder">#94A3B8</color> <!-- Slate 400 -->
+    <color name="border">#E2E8F0</color> <!-- Slate 200 -->
+    
+    <!-- Functional Colors -->
+    <color name="error">#EF4444</color> <!-- Red 500 -->
+    <color name="verified">#3B82F6</color> <!-- Blue 500 -->
+    
+    <!-- Basic Colors -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="transparent">#00000000</color>
 </resources>
