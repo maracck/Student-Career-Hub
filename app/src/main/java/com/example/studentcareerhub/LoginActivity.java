@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.Toast;
 
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
@@ -22,7 +23,10 @@ import java.util.concurrent.Executors;
 public class LoginActivity extends AppCompatActivity {
 
     private static final String TAG = "LoginActivity";
-    private static final String WEB_CLIENT_ID = "YOUR_WEB_CLIENT_ID"; // 🔴 Replace this
+
+    // CLIENT ID for GOOGLE
+    private static final String WEB_CLIENT_ID = "109653578247-abh2b1fmd4b0e393qvn4o52apc9bt96a.apps.googleusercontent.com";
+
     private CredentialManager credentialManager;
 
     @Override
@@ -33,7 +37,7 @@ public class LoginActivity extends AppCompatActivity {
         // Initialize Credential Manager
         credentialManager = CredentialManager.create(this);
 
-        Button btnSignIn = findViewById(R.id.btn_google_sign_in);
+        ImageButton btnSignIn = findViewById(R.id.btnGoogleSIgnIn); // Gets the Image Button ID
         btnSignIn.setOnClickListener(v -> signIn());
     }
 
