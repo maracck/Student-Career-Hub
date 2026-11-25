@@ -41,7 +41,7 @@ dependencies {
     implementation libs.credentials.play.services.auth
     implementation libs.play.services.auth
     implementation libs.googleid
-    implementation 'com.facebook.android:facebook-login:latest.release'
+
 
     // Firebase
     implementation platform(libs.firebase.bom)

@@ -1,21 +1,44 @@
 package com.example.studentcareerhub.ui.employer;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import com.example.studentcareerhub.databinding.FragmentEmployerHomeBinding;
+import androidx.recyclerview.widget.LinearLayoutManager;
 
-public class EmployerHomeFragment extends Fragment {
+import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.data.model.Application;
+import com.example.studentcareerhub.data.model.Job;
+import com.example.studentcareerhub.data.remote.FirestoreHelper;
+import com.example.studentcareerhub.databinding.FragmentEmployerHomeBinding;
+import com.example.studentcareerhub.ui.adapter.EmployerJobAdapter;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.firebase.firestore.DocumentSnapshot;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter.OnEmployerJobListener {
+
+    private static final String EXTRA_JOB_ID = "extra_job_id";
 
     private FragmentEmployerHomeBinding binding;
+    private EmployerJobAdapter adapter;
+    private int pendingQueries = 0;
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
         binding = FragmentEmployerHomeBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -23,6 +46,143 @@ public class EmployerHomeFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+
+        adapter = new EmployerJobAdapter(this);
+        binding.rvEmployerJobs.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvEmployerJobs.setAdapter(adapter);
+
+        binding.fabCreateJob.setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), CreateJobActivity.class)));
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadDashboardData();
+    }
+
+    private void loadDashboardData() {
+        String uid = FirestoreHelper.getInstance().getCurrentUid();
+        if (uid == null || binding == null) return;
+
+        binding.progressBar.setVisibility(View.VISIBLE);
+        pendingQueries = 2;
+
+        FirestoreHelper.getInstance().jobsCol()
+                .whereEqualTo("employerId", uid)
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+                    if (binding == null || !isAdded()) return;
+                    List<Job> jobs = new ArrayList<>();
+                    int activeCount = 0;
+                    for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
+                        Job job = doc.toObject(Job.class);
+                        if (job != null) {
+                            jobs.add(job);
+                            if (!AppConstants.JOB_CLOSED.equals(job.status)) {
+                                activeCount++;
+                            }
+                        }
+                    }
+                    jobs.sort((a, b) -> {
+                        if (a.createdAt == null && b.createdAt == null) return 0;
+                        if (a.createdAt == null) return 1;
+                        if (b.createdAt == null) return -1;
+                        return b.createdAt.compareTo(a.createdAt);
+                    });
+
+                    binding.tvStatActiveJobs.setText(String.valueOf(activeCount));
+                    adapter.setJobs(jobs);
+
+                    boolean isEmpty = jobs.isEmpty();
+                    binding.tvEmptyJobs.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+                    binding.rvEmployerJobs.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+                    onQueryFinished();
+                })
+                .addOnFailureListener(e -> {
+                    if (binding == null || !isAdded()) return;
+                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    onQueryFinished();
+                });
+
+        FirestoreHelper.getInstance().applicationsCol()
+                .whereEqualTo("employerId", uid)
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+                    if (binding == null || !isAdded()) return;
+                    int totalApplicants = 0;
+                    int pendingReviews = 0;
+                    Map<String, Integer> countsByJob = new HashMap<>();
+
+                    for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
+                        Application app = doc.toObject(Application.class);
+                        if (app != null) {
+                            totalApplicants++;
+                            if (AppConstants.STATUS_PENDING.equals(app.status)) {
+                                pendingReviews++;
+                            }
+                            if (app.jobId != null) {
+                                Integer current = countsByJob.get(app.jobId);
+                                countsByJob.put(app.jobId, (current != null ? current : 0) + 1);
+                            }
+                        }
+                    }
+
+                    binding.tvStatTotalApplicants.setText(String.valueOf(totalApplicants));
+                    binding.tvStatPendingReviews.setText(String.valueOf(pendingReviews));
+                    adapter.setApplicantCounts(countsByJob);
+                    onQueryFinished();
+                })
+                .addOnFailureListener(e -> {
+                    if (binding == null || !isAdded()) return;
+                    onQueryFinished();
+                });
+    }
+
+    private void onQueryFinished() {
+        pendingQueries = Math.max(0, pendingQueries - 1);
+        if (pendingQueries == 0 && binding != null) {
+            binding.progressBar.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onJobClick(Job job) {
+        onEditClick(job);
+    }
+
+    @Override
+    public void onEditClick(Job job) {
+        if (job == null || job.jobId == null || !isAdded()) return;
+        Intent intent = new Intent(requireContext(), EditJobActivity.class);
+        intent.putExtra(EXTRA_JOB_ID, job.jobId);
+        startActivity(intent);
+    }
+
+    @Override
+    public void onCloseClick(Job job) {
+        if (job == null || job.jobId == null || !isAdded()) return;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.close_job)
+                .setMessage(R.string.close_job_confirm)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.confirm, (dialog, which) -> closeJob(job))
+                .show();
+    }
+
+    private void closeJob(Job job) {
+        if (job.jobId == null) return;
+        FirestoreHelper.getInstance().jobDoc(job.jobId)
+                .update("status", AppConstants.JOB_CLOSED)
+                .addOnSuccessListener(unused -> {
+                    if (!isAdded()) return;
+                    Toast.makeText(requireContext(), R.string.job_closed, Toast.LENGTH_SHORT).show();
+                    loadDashboardData();
+                })
+                .addOnFailureListener(e -> {
+                    if (!isAdded()) return;
+                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                });
     }
 
     @Override
