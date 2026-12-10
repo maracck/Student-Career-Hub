@@ -7,7 +7,6 @@ import java.util.Date;
 public class Message {
     @DocumentId
     public String messageId;
-    public String conversationId;
     public String senderId;
     public String senderName;
     public String text;

@@ -235,13 +235,50 @@ public class JobDetailActivity extends AppCompatActivity {
         });
     }
 
-    /**
-     * Clean helper ready for Wave 4A Firestore /applications creation.
-     */
     private void submitApplication() {
-        Toast.makeText(this,
-                "Ready to apply for " + (currentJob.title != null ? currentJob.title : "this job") + ".",
-                Toast.LENGTH_SHORT).show();
+        String uid = AuthHelper.getCurrentUid();
+        if (uid == null || currentJob == null || currentJob.jobId == null) return;
+
+        binding.btnApply.setEnabled(false);
+
+        // Check for duplicate application
+        FirestoreHelper.getInstance().applicationsCol()
+                .whereEqualTo("jobId", currentJob.jobId)
+                .whereEqualTo("studentId", uid)
+                .get()
+                .addOnSuccessListener(query -> {
+                    if (!query.isEmpty()) {
+                        Toast.makeText(this, "You have already applied for this job.", Toast.LENGTH_SHORT).show();
+                        binding.btnApply.setText(R.string.already_applied);
+                        return;
+                    }
+
+                    // Build application document
+                    com.example.studentcareerhub.data.model.Application application =
+                            new com.example.studentcareerhub.data.model.Application();
+                    application.jobId = currentJob.jobId;
+                    application.jobTitle = currentJob.title;
+                    application.employerName = currentJob.employerName;
+                    application.studentId = uid;
+                    application.employerId = currentJob.employerId;
+                    application.status = com.example.studentcareerhub.data.AppConstants.STATUS_PENDING;
+
+                    FirestoreHelper.getInstance().applicationsCol()
+                            .add(application)
+                            .addOnSuccessListener(ref -> {
+                                Toast.makeText(this, R.string.application_submitted, Toast.LENGTH_SHORT).show();
+                                binding.btnApply.setText(R.string.already_applied);
+                                binding.btnApply.setEnabled(false);
+                            })
+                            .addOnFailureListener(e -> {
+                                Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                binding.btnApply.setEnabled(true);
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    binding.btnApply.setEnabled(true);
+                });
     }
 
     private JobEntity jobToEntity(Job job) {

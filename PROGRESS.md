@@ -1,5 +1,6 @@
 # StudentCareerHub — Development Progress Tracker
 
+
 > A mobile platform connecting college students in **Camarines Norte** with verified part-time job opportunities from local employers.
 
 ---
@@ -80,7 +81,7 @@
 /employers/{uid}      → { businessName, logoUrl, address, isVerified, pendingVerification, contactNumber, evidenceUrl }
 /jobs/{jobId}         → { title, description, salary, scheduleText, location, category, employerId, employerName, isVerified, status, createdAt, latitude, longitude }
 /applications/{appId} → { jobId, jobTitle, employerName, studentId, employerId, status, appliedAt, interviewDate }
-/conversations/{id}   → { participants[], jobId, jobTitle, lastMessage, lastTimestamp }
+/conversations/{id}   → { participants[], participantNames{}, jobId, jobTitle, lastMessage, lastTimestamp }
   /messages/{msgId}   → { senderId, senderName, text, read, timestamp }
 /notifications/{id}   → { userId, type, title, body, data{}, read, createdAt }
 ```
@@ -136,103 +137,103 @@
 ### Phase 4: Job Posting & Management (Employer)
 > Employers can create, edit, and close job postings.
 
-- [ ] Create `CreateJobActivity.java` / `EditJobActivity.java` — form with title, description, salary (₱/day), category dropdown, schedule tags multi-select, location (map picker), status
-- [ ] Integrate Google Maps location picker (default center: Daet)
-- [ ] Save job to Firestore `/jobs/{jobId}` with employer info denormalized
-- [ ] Build `fragment_employer_home.xml` — stats cards (active jobs, total applicants, pending reviews) + RecyclerView of employer's jobs
-- [ ] Implement `EmployerHomeFragment.java` — query jobs by `employerId`, display with applicant counts
-- [ ] FAB → navigate to `CreateJobActivity`
-- [ ] Job card → tap to view applicants or edit
-- [ ] Edit job: pre-fill form, save changes
-- [ ] Close job: set `status = "CLOSED"`, confirm dialog
+- [x] Create `CreateJobActivity.java` / `EditJobActivity.java` — form with title, description, salary (₱/day), category dropdown, schedule tags multi-select, location (map picker), status
+- [x] Integrate Google Maps location picker (default center: Daet)
+- [x] Save job to Firestore `/jobs/{jobId}` with employer info denormalized
+- [x] Build `fragment_employer_home.xml` — stats cards (active jobs, total applicants, pending reviews) + RecyclerView of employer's jobs
+- [x] Implement `EmployerHomeFragment.java` — query jobs by `employerId`, display with applicant counts
+- [x] FAB → navigate to `CreateJobActivity`
+- [x] Job card tap → view applicants; Edit button → `EditJobActivity`
+- [x] Edit job: pre-fill form, save changes
+- [x] Close job: set `status = "CLOSED"`, confirm dialog
 
-**Status: ⬜ Not Started**
+**Status: ✅ Done**
 
 ---
 
 ### Phase 5: Job Browsing, Search & Detail (Student)
 > Students browse, search, filter, save, and view job details.
 
-- [ ] Build `fragment_student_home.xml` — stats cards (pending apps, upcoming interviews, saved jobs count) + "Recent Jobs" RecyclerView
-- [ ] Implement `StudentHomeFragment.java` — query recent active jobs from Firestore, query application counts
-- [ ] Build `fragment_search.xml` — TabLayout (Browse / Saved) + filter bar + RecyclerView
-- [ ] Implement `SearchFragment.java` — Browse tab: Firestore queries with filters (category, min salary, schedule overlap, verified-only, sort)
-- [ ] Saved tab: load from Room `JobDao`
-- [ ] Request `ACCESS_FINE_LOCATION` permission; compute distance for "nearby" sort
-- [ ] Build `JobDetailActivity.java` — full job info, mini Google Map, employer badge, Apply button, Save toggle
-- [ ] Apply button: gated by `ProfileCompletionUtil`; show warning if employer unverified; confirm dialog
-- [ ] Save/unsave: insert/delete in Room + toggle `isSaved`
-- [ ] Map view option: `MapFragment` or `SupportMapFragment` showing job markers within 25 km of user/Daet
+- [x] Build `fragment_student_home.xml` — stats cards (pending apps, upcoming interviews, saved jobs count) + "Recent Jobs" RecyclerView
+- [x] Implement `StudentHomeFragment.java` — query recent active jobs from Firestore, query application counts
+- [x] Build `fragment_search.xml` — TabLayout (Browse / Saved) + filter bar + RecyclerView
+- [x] Implement `SearchFragment.java` — Browse tab: Firestore queries with filters (category, min salary, schedule overlap, verified-only, sort)
+- [x] Saved tab: load from Room `JobDao`
+- [x] Request `ACCESS_FINE_LOCATION` permission; compute distance for "nearby" sort
+- [x] Build `JobDetailActivity.java` — full job info, mini Google Map, employer badge, Apply button, Save toggle
+- [x] Apply button: gated by `ProfileCompletionUtil`; show warning if employer unverified; confirm dialog; Firestore write
+- [x] Save/unsave: insert/delete in Room + toggle `isSaved`
+- [x] Map view option: `SupportMapFragment` showing job markers within 25 km of user/Daet
 
-**Status: ⬜ Not Started**
+**Status: ✅ Done**
 
 ---
 
 ### Phase 6: Application Management
 > End-to-end application lifecycle for both students and employers.
 
-- [ ] **Student applies**: create `/applications/{appId}` with status `PENDING`
-- [ ] Build `fragment_applications.xml` — RecyclerView of student's applications with status chips
-- [ ] Implement `ApplicationsFragment.java` — query by `studentId`, display status, interview date if set
-- [ ] Withdraw button: delete application document (only while `PENDING`)
-- [ ] **Employer side**: `ApplicantsActivity.java` — list applicants for a specific job
-- [ ] Employer actions: Mark as VIEWED, ACCEPTED (date picker for interview), REJECTED, HIRED
-- [ ] Status change → update Firestore document
+- [x] **Student applies**: create `/applications/{appId}` with status `PENDING` (from `JobDetailActivity`)
+- [x] Build `fragment_applications.xml` — RecyclerView of student's applications with status filter chips
+- [x] Implement `ApplicationsFragment.java` — query by `studentId`, filter by status, display with status chips
+- [x] Withdraw button: confirm → delete document (only if PENDING)
+- [x] **Employer side**: `ApplicantsActivity.java` — list applicants for a specific job
+- [x] Employer actions: Mark as VIEWED (auto on open), ACCEPTED (date+time picker for interview), REJECTED (confirm), HIRED (confirm)
+- [x] Status change → update Firestore document
+- [x] `StudentProfileViewActivity.java` — read-only view of student profile
+- [x] `ApplicantAdapter.java` + `item_applicant.xml`
 
-**Status: ⬜ Not Started**
+**Status: ✅ Done**
 
 ---
 
 ### Phase 7: Chat & Messaging
 > 1-to-1 real-time messaging tied to job applications.
 
-- [ ] Auto-create `/conversations/{id}` when employer sets status to VIEWED or ACCEPTED (if not already exists)
-- [ ] Build `fragment_chat_list.xml` — RecyclerView of conversations (other party name, job title, last message preview, timestamp)
-- [ ] Implement `ChatListFragment.java` — real-time Firestore listener on conversations where `participants` contains current user
-- [ ] Create `ChatActivity.java` — real-time message list + input field + send button
-- [ ] Build `activity_chat.xml` — RecyclerView (messages) + TextInputLayout + send button
-- [ ] `MessageAdapter.java` — sent vs received bubble styles
-- [ ] Send message: add to `/conversations/{id}/messages/`, update `lastMessage` and `lastTimestamp` on conversation doc
-- [ ] Mark messages as read when conversation is opened
+- [x] `ConversationHelper.java` — auto-create or find conversation for (studentId, employerId, jobId)
+- [x] Build `fragment_chat_list.xml` — RecyclerView of conversations
+- [x] Implement `ChatListFragment.java` — real-time Firestore listener on conversations where `participants` contains current user
+- [x] Create `ChatActivity.java` — real-time message list + input field + send button
+- [x] Build `activity_chat.xml` — RecyclerView (messages) + TextInputLayout + send button
+- [x] `MessageAdapter.java` — sent vs received bubble styles (`bg_bubble_sent.xml`, `bg_bubble_received.xml`)
+- [x] `ConversationAdapter.java` + `item_conversation.xml`
+- [x] Send message: add to `/conversations/{id}/messages/`, update `lastMessage` and `lastTimestamp`
+- [x] Mark messages as read when conversation is opened
 
-**Status: ⬜ Not Started**
+**Status: ✅ Done**
 
 ---
 
 ### Phase 8: Notifications
 > Push and in-app notifications for key events.
 
-- [ ] FCM token management: save token to `/users/{uid}/fcmToken` on login and token refresh
-- [ ] Create `NotificationHelper.java` — build and display local notifications
-- [ ] Server-side triggers (Cloud Functions or manual Firestore writes):
-  - Application status change → notify student
-  - New message → notify recipient
-  - New job matching student's schedule/saved search → notify student
-- [ ] Store notifications in `/notifications/{id}` for in-app history
-- [ ] Build `NotificationsActivity.java` — list of past notifications from Firestore
-- [ ] Add bell icon to toolbar in `StudentMainActivity` and `EmployerMainActivity`
-- [ ] Unread badge count on bell icon
+- [x] FCM token management: save token to `/users/{uid}/fcmToken` on login and token refresh
+- [x] Create `FCMService.java` — extend `FirebaseMessagingService`
+- [x] Create `NotificationHelper.java` — build notification channels and styled notifications
+- [x] Build `activity_notifications.xml` + `NotificationsActivity.java` — list of past notifications; "Mark all read"
+- [x] `NotificationAdapter.java` + `item_notification.xml`
+- [x] Add bell icon to toolbar in `StudentMainActivity` and `EmployerMainActivity`
+- [x] Unread badge count on bell icon
 
-**Status: ⬜ Not Started**
+**Status: ✅ Done**
 
 ---
 
 ### Phase 9: Polish & Launch Prep
 > Final quality pass before release.
 
-- [ ] Configure `WEB_CLIENT_ID` for Google Sign-In
-- [ ] Handle Google Sign-In edge case: first-time user → redirect to RegisterActivity with pre-filled name/email
-- [ ] Empty states for all lists (no jobs, no applications, no messages, no notifications)
-- [ ] Loading skeletons / progress indicators on all data-fetching screens
-- [ ] Error handling: network errors, Firestore failures, Storage upload failures
-- [ ] Input validation on all forms (job posting, profile, registration)
-- [ ] UI consistency pass: colors, typography, spacing, card styles
-- [ ] Back navigation and up button behavior
-- [ ] ProGuard / R8 rules for Firebase, Retrofit, Glide
-- [ ] App icon and splash screen branding
+- [ ] Configure `WEB_CLIENT_ID` for Google Sign-In (requires Firebase Console value)
+- [x] Handle Google Sign-In edge case: first-time user → redirect to RegisterActivity with pre-filled name/email
+- [x] Empty states for all lists (no jobs, no applications, no messages, no notifications)
+- [x] Loading progress indicators on all data-fetching screens
+- [x] Error handling: Firestore / Storage failure feedback
+- [x] Input validation on all forms (job posting, profile, registration)
+- [x] UI consistency pass: colors, typography, spacing, card styles
+- [x] Back navigation and up button behavior
+- [x] ProGuard / R8 rules for Firebase, Retrofit, Glide
+- [x] App icon and splash screen branding
 - [ ] Final testing on physical device
 
-**Status: ⬜ Not Started**
+**Status: 🔵 Ready for Device Testing** (only Firebase `WEB_CLIENT_ID` & physical device QA remain)
 
 ---
 
@@ -243,12 +244,12 @@
 | 1 | Foundation & Cleanup | ✅ Done |
 | 2 | Student Profile | ✅ Done |
 | 3 | Employer Profile & Verification | ✅ Done |
-| 4 | Job Posting & Management | ⬜ Not Started |
-| 5 | Job Browsing, Search & Detail | ⬜ Not Started |
-| 6 | Application Management | ⬜ Not Started |
-| 7 | Chat & Messaging | ⬜ Not Started |
-| 8 | Notifications | ⬜ Not Started |
-| 9 | Polish & Launch Prep | ⬜ Not Started |
+| 4 | Job Posting & Management | ✅ Done |
+| 5 | Job Browsing, Search & Detail | ✅ Done |
+| 6 | Application Management | ✅ Done |
+| 7 | Chat & Messaging | ✅ Done |
+| 8 | Notifications | ✅ Done |
+| 9 | Polish & Launch Prep | 🔵 Ready for Device Testing |
 
 ---
 

@@ -34,6 +34,7 @@ public class RegisterActivity extends AppCompatActivity {
     // Tracks the currently selected role ("STUDENT" or "EMPLOYER")
     private String selectedRole = AppConstants.ROLE_STUDENT;
     private Uri selectedPermitUri = null;
+    private boolean isGoogleFirstTimeUser = false;
 
     private final ActivityResultLauncher<String[]> permitPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
@@ -55,6 +56,7 @@ public class RegisterActivity extends AppCompatActivity {
         mFirestore = FirebaseFirestore.getInstance();
 
         setupRoleCards();
+        prefillIfGoogleUser();
 
         binding.btnSelectPermit.setOnClickListener(v ->
                 permitPickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
@@ -117,6 +119,22 @@ public class RegisterActivity extends AppCompatActivity {
     //  Registration Logic
     // ─────────────────────────────────────────────────────────────────────────
 
+    private void prefillIfGoogleUser() {
+        com.google.firebase.auth.FirebaseUser currentUser = mAuth.getCurrentUser();
+        if (currentUser != null) {
+            isGoogleFirstTimeUser = true;
+            if (currentUser.getDisplayName() != null) {
+                binding.etRegisterName.setText(currentUser.getDisplayName());
+            }
+            if (currentUser.getEmail() != null) {
+                binding.etRegisterEmail.setText(currentUser.getEmail());
+                binding.etRegisterEmail.setEnabled(false);
+            }
+            binding.etRegisterPassword.setVisibility(View.GONE);
+            binding.etRegisterConfirmPassword.setVisibility(View.GONE);
+        }
+    }
+
     private void attemptRegister() {
         String name            = binding.etRegisterName.getText() != null
                 ? binding.etRegisterName.getText().toString().trim() : "";
@@ -138,6 +156,13 @@ public class RegisterActivity extends AppCompatActivity {
             Snackbar.make(binding.getRoot(), "Email is required", Snackbar.LENGTH_SHORT).show();
             return;
         }
+
+        if (isGoogleFirstTimeUser && mAuth.getCurrentUser() != null) {
+            setLoading(true);
+            saveUserToFirestore(mAuth.getCurrentUser().getUid(), name, email);
+            return;
+        }
+
         if (TextUtils.isEmpty(password) || password.length() < 6) {
             Snackbar.make(binding.getRoot(), "Password must be at least 6 characters", Snackbar.LENGTH_SHORT).show();
             return;

@@ -205,6 +205,7 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnSuccessListener(doc -> {
                     setLoading(false);
                     if (doc.exists()) {
+                        com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                         String role = doc.getString("role");
                         if ("EMPLOYER".equals(role)) {
                             routeTo(EmployerMainActivity.class);

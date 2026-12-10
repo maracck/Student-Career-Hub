@@ -4,28 +4,34 @@ import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
 import android.widget.TextView;
+
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
+
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.util.DateUtil;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
+
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.ViewHolder> {
 
-    public interface OnApplicationClickListener {
-        void onApplicationClick(Application application);
+    public interface OnApplicationListener {
+        void onWithdrawClick(Application application);
     }
 
     private List<Application> applications = new ArrayList<>();
-    private final OnApplicationClickListener listener;
+    private final OnApplicationListener listener;
 
-    public ApplicationAdapter(OnApplicationClickListener listener) {
+    public ApplicationAdapter(OnApplicationListener listener) {
         this.listener = listener;
     }
 
@@ -44,8 +50,7 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        Application app = applications.get(position);
-        holder.bind(app, listener);
+        holder.bind(applications.get(position), listener);
     }
 
     @Override
@@ -54,58 +59,78 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvJobTitle, tvEmployerName, tvAppliedDate, tvInterviewDate;
+        TextView tvJobTitle;
+        TextView tvEmployerName;
         Chip chipStatus;
-        LinearLayout layoutInterview;
+        TextView tvAppliedDate;
+        TextView tvInterviewDate;
+        MaterialButton btnWithdraw;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
-            tvJobTitle = itemView.findViewById(R.id.tvAppJobTitle);
-            tvEmployerName = itemView.findViewById(R.id.tvAppEmployerName);
+            tvJobTitle = itemView.findViewById(R.id.tvJobTitle);
+            tvEmployerName = itemView.findViewById(R.id.tvEmployerName);
+            chipStatus = itemView.findViewById(R.id.chipStatus);
             tvAppliedDate = itemView.findViewById(R.id.tvAppliedDate);
             tvInterviewDate = itemView.findViewById(R.id.tvInterviewDate);
-            chipStatus = itemView.findViewById(R.id.chipStatus);
-            layoutInterview = itemView.findViewById(R.id.layoutInterview);
+            btnWithdraw = itemView.findViewById(R.id.btnWithdraw);
         }
 
-        void bind(Application app, OnApplicationClickListener listener) {
-            tvJobTitle.setText(app.jobTitle);
-            tvEmployerName.setText(app.employerName);
-            tvAppliedDate.setText(DateUtil.getRelativeTime(app.appliedAt));
+        void bind(Application app, OnApplicationListener listener) {
+            tvJobTitle.setText(app.jobTitle != null ? app.jobTitle : "");
+            tvEmployerName.setText(app.employerName != null ? app.employerName : "");
 
-            chipStatus.setText(app.status);
-            int chipColor;
-            switch (app.status != null ? app.status : "") {
-                case "VIEWED":
-                    chipColor = ContextCompat.getColor(itemView.getContext(), R.color.primary);
-                    break;
-                case "ACCEPTED":
-                    chipColor = ContextCompat.getColor(itemView.getContext(), R.color.secondary);
-                    break;
-                case "HIRED":
-                    chipColor = ContextCompat.getColor(itemView.getContext(), R.color.secondary_dark);
-                    break;
-                case "REJECTED":
-                    chipColor = ContextCompat.getColor(itemView.getContext(), R.color.error);
-                    break;
-                case "PENDING":
-                default:
-                    chipColor = ContextCompat.getColor(itemView.getContext(), R.color.text_placeholder);
-                    break;
-            }
+            // Status chip
+            String status = app.status != null ? app.status : AppConstants.STATUS_PENDING;
+            chipStatus.setText(statusLabel(status));
+            int chipColor = statusColor(itemView, status);
             chipStatus.setChipBackgroundColor(ColorStateList.valueOf(chipColor));
             chipStatus.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.white));
 
-            if (app.interviewDate != null) {
-                layoutInterview.setVisibility(View.VISIBLE);
-                tvInterviewDate.setText(DateUtil.formatDateTime(app.interviewDate));
+            // Applied date
+            if (app.appliedAt != null) {
+                tvAppliedDate.setText("Applied " + DateUtil.getRelativeTime(app.appliedAt));
+                tvAppliedDate.setVisibility(View.VISIBLE);
             } else {
-                layoutInterview.setVisibility(View.GONE);
+                tvAppliedDate.setVisibility(View.GONE);
             }
 
-            itemView.setOnClickListener(v -> {
-                if (listener != null) listener.onApplicationClick(app);
+            // Interview date (only shown for ACCEPTED)
+            if (AppConstants.STATUS_ACCEPTED.equals(status) && app.interviewDate != null) {
+                SimpleDateFormat sdf = new SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault());
+                tvInterviewDate.setText("Interview: " + sdf.format(app.interviewDate));
+                tvInterviewDate.setVisibility(View.VISIBLE);
+            } else {
+                tvInterviewDate.setVisibility(View.GONE);
+            }
+
+            // Withdraw button — only for PENDING
+            boolean canWithdraw = AppConstants.STATUS_PENDING.equals(status);
+            btnWithdraw.setVisibility(canWithdraw ? View.VISIBLE : View.GONE);
+            btnWithdraw.setOnClickListener(v -> {
+                if (listener != null) listener.onWithdrawClick(app);
             });
+        }
+
+        private String statusLabel(String status) {
+            switch (status) {
+                case AppConstants.STATUS_PENDING:  return "Pending";
+                case AppConstants.STATUS_VIEWED:   return "Viewed";
+                case AppConstants.STATUS_ACCEPTED: return "Interview";
+                case AppConstants.STATUS_REJECTED: return "Rejected";
+                case AppConstants.STATUS_HIRED:    return "Hired 🎉";
+                default: return status;
+            }
+        }
+
+        private int statusColor(View view, String status) {
+            switch (status) {
+                case AppConstants.STATUS_VIEWED:   return ContextCompat.getColor(view.getContext(), R.color.verified);
+                case AppConstants.STATUS_ACCEPTED: return ContextCompat.getColor(view.getContext(), R.color.secondary);
+                case AppConstants.STATUS_REJECTED: return ContextCompat.getColor(view.getContext(), R.color.error);
+                case AppConstants.STATUS_HIRED:    return ContextCompat.getColor(view.getContext(), R.color.secondary_dark);
+                default:                           return ContextCompat.getColor(view.getContext(), R.color.text_placeholder);
+            }
         }
     }
 }

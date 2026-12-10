@@ -41,6 +41,7 @@ public class SplashActivity extends AppCompatActivity {
                     .get()
                     .addOnSuccessListener(documentSnapshot -> {
                         if (documentSnapshot.exists()) {
+                            com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                             String role = documentSnapshot.getString("role");
                             if ("STUDENT".equals(role)) {
                                 routeTo(StudentMainActivity.class);

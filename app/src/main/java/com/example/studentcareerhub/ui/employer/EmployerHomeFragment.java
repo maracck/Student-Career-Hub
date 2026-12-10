@@ -148,7 +148,12 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
 
     @Override
     public void onJobClick(Job job) {
-        onEditClick(job);
+        // Tap → view applicants
+        if (job == null || job.jobId == null || !isAdded()) return;
+        Intent intent = new Intent(requireContext(), com.example.studentcareerhub.ui.employer.ApplicantsActivity.class);
+        intent.putExtra(com.example.studentcareerhub.ui.employer.ApplicantsActivity.EXTRA_JOB_ID, job.jobId);
+        intent.putExtra(com.example.studentcareerhub.ui.employer.ApplicantsActivity.EXTRA_JOB_TITLE, job.title);
+        startActivity(intent);
     }
 
     @Override
