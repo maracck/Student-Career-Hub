@@ -31,6 +31,15 @@ android {
         buildConfigField "String", "WEB_CLIENT_ID", "\"${webClientId}\""
     }
 
+    signingConfigs {
+        debug {
+            storeFile file("../studentcareerhub-debug.jks")
+            storePassword "android"
+            keyAlias "debugkey"
+            keyPassword "android"
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
