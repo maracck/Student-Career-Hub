@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
         android:allowBackup="true"
@@ -13,30 +16,58 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.StudentCareerHub">
+
+        <!-- Entry point -->
         <activity
             android:name=".ui.common.SplashActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".ui.common.OnboardingActivity" android:exported="false" />
+        <activity android:name=".ui.auth.LoginActivity" android:exported="false" />
+        <activity android:name=".ui.auth.RegisterActivity" android:exported="false" />
+
+        <!-- Student main -->
+        <activity android:name=".ui.student.StudentMainActivity" android:exported="false" />
+        <!-- Student screens -->
+        <activity android:name=".ui.student.JobDetailActivity" android:exported="false" />
+
+        <!-- Employer main -->
+        <activity android:name=".ui.employer.EmployerMainActivity" android:exported="false" />
+        <!-- Employer screens -->
+        <activity android:name=".ui.employer.CreateJobActivity" android:exported="false" />
+        <activity android:name=".ui.employer.EditJobActivity" android:exported="false" />
+        <activity android:name=".ui.employer.ApplicantsActivity" android:exported="false" />
+        <activity android:name=".ui.employer.StudentProfileViewActivity" android:exported="false" />
+
+        <!-- Common -->
+        <activity android:name=".ui.common.MapPickerActivity" android:exported="false" />
+        <activity android:name=".ui.common.NotificationsActivity" android:exported="false" />
+
+        <!-- Chat -->
         <activity
-            android:name=".ui.common.OnboardingActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ui.auth.LoginActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ui.student.StudentMainActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ui.employer.EmployerMainActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ui.auth.RegisterActivity"
-            android:exported="false" />
+            android:name=".ui.chat.ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Google Maps SDK API Key (injected from local.properties) -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
+
+        <!-- Firebase Cloud Messaging -->
+        <service
+            android:name=".service.FCMService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
     </application>
 
 </manifest>

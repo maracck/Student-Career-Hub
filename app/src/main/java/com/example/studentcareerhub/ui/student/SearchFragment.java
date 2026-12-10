@@ -1,21 +1,96 @@
 package com.example.studentcareerhub.ui.student;
 
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.data.local.AppDatabase;
+import com.example.studentcareerhub.data.local.JobDao;
+import com.example.studentcareerhub.data.local.JobEntity;
+import com.example.studentcareerhub.data.model.Job;
+import com.example.studentcareerhub.data.model.Student;
+import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentSearchBinding;
+import com.example.studentcareerhub.ui.adapter.JobAdapter;
+import com.google.android.gms.maps.CameraUpdateFactory;
+import com.google.android.gms.maps.GoogleMap;
+import com.google.android.gms.maps.SupportMapFragment;
+import com.google.android.gms.maps.model.LatLng;
+import com.google.android.gms.maps.model.Marker;
+import com.google.android.gms.maps.model.MarkerOptions;
+import com.google.android.material.tabs.TabLayout;
+import com.google.firebase.firestore.DocumentSnapshot;
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-public class SearchFragment extends Fragment {
+public class SearchFragment extends Fragment implements JobAdapter.OnJobClickListener {
+
+    private static final int TAB_BROWSE = 0;
+    private static final int TAB_SAVED = 1;
 
     private FragmentSearchBinding binding;
+    private JobAdapter jobAdapter;
+    private JobDao jobDao;
+    private ExecutorService dbExecutor;
+
+    private final List<Job> allActiveJobs = new ArrayList<>();
+    private final List<Job> filteredBrowseJobs = new ArrayList<>();
+    private final List<Job> savedJobs = new ArrayList<>();
+    private final Set<String> savedJobIds = new HashSet<>();
+
+    private FilterBottomSheet.FilterState filterState = new FilterBottomSheet.FilterState();
+    private Student currentStudent;
+    private int currentTab = TAB_BROWSE;
+    private boolean isMapView = false;
+
+    private GoogleMap googleMap;
+    private double userLat = AppConstants.DEFAULT_LAT;
+    private double userLng = AppConstants.DEFAULT_LNG;
+
+    private final ActivityResultLauncher<String> locationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+                if (isGranted) {
+                    resolveUserLocation();
+                } else {
+                    userLat = AppConstants.DEFAULT_LAT;
+                    userLng = AppConstants.DEFAULT_LNG;
+                    Toast.makeText(requireContext(),
+                            "Location permission denied. Using Daet center.",
+                            Toast.LENGTH_SHORT).show();
+                }
+                applyFiltersAndDisplay();
+            });
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
         binding = FragmentSearchBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -23,11 +98,459 @@ public class SearchFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+
+        jobDao = AppDatabase.getInstance(requireContext()).jobDao();
+        dbExecutor = Executors.newSingleThreadExecutor();
+
+        setupRecyclerView();
+        binding.swipeRefresh.setOnRefreshListener(this::loadActiveJobs);
+        setupTabs();
+        setupSearchAndButtons();
+        observeSavedJobs();
+        loadStudentProfile();
+        loadActiveJobs();
+    }
+
+    private void setupRecyclerView() {
+        jobAdapter = new JobAdapter(this);
+        binding.rvSearchJobs.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvSearchJobs.setAdapter(jobAdapter);
+    }
+
+    private void setupTabs() {
+        binding.tabLayoutSearch.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                currentTab = tab.getPosition();
+                if (currentTab == TAB_SAVED) {
+                    if (isMapView) {
+                        isMapView = false;
+                        binding.mapContainer.setVisibility(View.GONE);
+                        binding.rvSearchJobs.setVisibility(View.VISIBLE);
+                    }
+                    binding.btnMapToggle.setVisibility(View.GONE);
+                    binding.btnFilters.setVisibility(View.GONE);
+                } else {
+                    binding.btnMapToggle.setVisibility(View.VISIBLE);
+                    binding.btnFilters.setVisibility(View.VISIBLE);
+                }
+                applyFiltersAndDisplay();
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {}
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {}
+        });
+    }
+
+    private void setupSearchAndButtons() {
+        binding.etSearchQuery.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                applyFiltersAndDisplay();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
+
+        binding.btnFilters.setOnClickListener(v -> {
+            List<String> studentSchedules = currentStudent != null ? currentStudent.scheduleAvailable : null;
+            FilterBottomSheet sheet = FilterBottomSheet.newInstance(filterState, studentSchedules);
+            sheet.setOnFiltersAppliedListener(newState -> {
+                filterState = newState;
+                if (filterState.sortBy == FilterBottomSheet.SortBy.NEAREST) {
+                    ensureLocationForAction();
+                } else {
+                    applyFiltersAndDisplay();
+                }
+            });
+            sheet.show(getChildFragmentManager(), "FilterBottomSheet");
+        });
+
+        binding.btnMapToggle.setOnClickListener(v -> {
+            isMapView = !isMapView;
+            if (isMapView) {
+                binding.rvSearchJobs.setVisibility(View.GONE);
+                binding.tvEmptySearch.setVisibility(View.GONE);
+                binding.mapContainer.setVisibility(View.VISIBLE);
+                ensureLocationForAction();
+                initMapIfNeeded();
+            } else {
+                binding.mapContainer.setVisibility(View.GONE);
+                binding.rvSearchJobs.setVisibility(View.VISIBLE);
+                applyFiltersAndDisplay();
+            }
+        });
+    }
+
+    private void observeSavedJobs() {
+        jobDao.getAllSavedJobs().observe(getViewLifecycleOwner(), entities -> {
+            savedJobIds.clear();
+            savedJobs.clear();
+            if (entities != null) {
+                for (JobEntity entity : entities) {
+                    savedJobIds.add(entity.jobId);
+                    savedJobs.add(entityToJob(entity));
+                }
+            }
+            for (Job job : allActiveJobs) {
+                job.isSaved = savedJobIds.contains(job.jobId);
+            }
+            applyFiltersAndDisplay();
+        });
+    }
+
+    private void loadStudentProfile() {
+        String uid = FirestoreHelper.getInstance().getCurrentUid();
+        if (uid == null) return;
+        FirestoreHelper.getInstance().studentDoc(uid).get()
+                .addOnSuccessListener(doc -> {
+                    if (doc.exists()) {
+                        currentStudent = doc.toObject(Student.class);
+                    }
+                });
+    }
+
+    private void loadActiveJobs() {
+        if (binding == null) return;
+        binding.progressBar.setVisibility(View.VISIBLE);
+
+        FirestoreHelper.getInstance().jobsCol()
+                .whereEqualTo("status", AppConstants.JOB_ACTIVE)
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+                    if (binding == null) return;
+                    binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
+                    allActiveJobs.clear();
+                    for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
+                        Job job = doc.toObject(Job.class);
+                        if (job != null) {
+                            job.jobId = doc.getId();
+                            job.isSaved = savedJobIds.contains(job.jobId);
+                            allActiveJobs.add(job);
+                        }
+                    }
+                    applyFiltersAndDisplay();
+                })
+                .addOnFailureListener(e -> {
+                    if (binding == null) return;
+                    binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
+                    com.google.android.material.snackbar.Snackbar.make(binding.getRoot(),
+                                    "Failed to load jobs",
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            .setAction("Retry", v -> loadActiveJobs())
+                            .show();
+                    applyFiltersAndDisplay();
+                });
+    }
+
+    private void applyFiltersAndDisplay() {
+        if (binding == null) return;
+
+        String query = binding.etSearchQuery.getText() != null
+                ? binding.etSearchQuery.getText().toString().trim().toLowerCase(Locale.getDefault())
+                : "";
+
+        if (currentTab == TAB_SAVED) {
+            List<Job> displayedSaved = new ArrayList<>();
+            for (Job job : savedJobs) {
+                if (matchesKeyword(job, query)) {
+                    displayedSaved.add(job);
+                }
+            }
+            jobAdapter.setJobs(displayedSaved);
+            binding.tvEmptySearch.setText(query.isEmpty()
+                    ? "No saved jobs yet. Tap the star on any job to save it."
+                    : "No saved jobs match \"" + query + "\".");
+            binding.tvEmptySearch.setVisibility(displayedSaved.isEmpty() ? View.VISIBLE : View.GONE);
+            binding.rvSearchJobs.setVisibility(displayedSaved.isEmpty() ? View.GONE : View.VISIBLE);
+            return;
+        }
+
+        // Browse tab filtering
+        filteredBrowseJobs.clear();
+        for (Job job : allActiveJobs) {
+            if (!matchesKeyword(job, query)) continue;
+            if (!matchesCategory(job)) continue;
+            if (job.salary < filterState.minSalary) continue;
+            if (filterState.verifiedOnly && !job.isVerified) continue;
+            if (!matchesSchedule(job)) continue;
+            filteredBrowseJobs.add(job);
+        }
+
+        sortBrowseJobs();
+
+        if (isMapView) {
+            binding.rvSearchJobs.setVisibility(View.GONE);
+            binding.tvEmptySearch.setVisibility(View.GONE);
+            binding.mapContainer.setVisibility(View.VISIBLE);
+            updateMapMarkers();
+        } else {
+            binding.mapContainer.setVisibility(View.GONE);
+            jobAdapter.setJobs(new ArrayList<>(filteredBrowseJobs));
+            binding.tvEmptySearch.setText("No jobs found matching your criteria.");
+            binding.tvEmptySearch.setVisibility(filteredBrowseJobs.isEmpty() ? View.VISIBLE : View.GONE);
+            binding.rvSearchJobs.setVisibility(filteredBrowseJobs.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    private boolean matchesKeyword(Job job, String query) {
+        if (query.isEmpty()) return true;
+        return containsIgnoreCase(job.title, query)
+                || containsIgnoreCase(job.description, query)
+                || containsIgnoreCase(job.employerName, query)
+                || containsIgnoreCase(job.location, query)
+                || containsIgnoreCase(job.category, query);
+    }
+
+    private boolean containsIgnoreCase(@Nullable String field, String query) {
+        return field != null && field.toLowerCase(Locale.getDefault()).contains(query);
+    }
+
+    private boolean matchesCategory(Job job) {
+        if (filterState.category == null || "All Categories".equals(filterState.category)) {
+            return true;
+        }
+        return filterState.category.equalsIgnoreCase(job.category != null ? job.category.trim() : "");
+    }
+
+    private boolean matchesSchedule(Job job) {
+        List<String> targetSchedules = new ArrayList<>(filterState.selectedSchedules);
+        if (filterState.matchMySchedule && currentStudent != null && currentStudent.scheduleAvailable != null) {
+            for (String s : currentStudent.scheduleAvailable) {
+                if (s != null && !targetSchedules.contains(s)) {
+                    targetSchedules.add(s);
+                }
+            }
+        }
+        if (targetSchedules.isEmpty()) return true;
+
+        List<String> jobSchedules = job.getScheduleList();
+        for (String jobTag : jobSchedules) {
+            String trimmedJobTag = jobTag.trim();
+            for (String target : targetSchedules) {
+                if (trimmedJobTag.equalsIgnoreCase(target.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void sortBrowseJobs() {
+        if (filterState.sortBy == FilterBottomSheet.SortBy.SALARY_DESC) {
+            Collections.sort(filteredBrowseJobs, (a, b) -> Double.compare(b.salary, a.salary));
+        } else if (filterState.sortBy == FilterBottomSheet.SortBy.NEAREST) {
+            Collections.sort(filteredBrowseJobs, (a, b) -> {
+                float distA = distanceToJobMeters(a);
+                float distB = distanceToJobMeters(b);
+                return Float.compare(distA, distB);
+            });
+        } else {
+            Collections.sort(filteredBrowseJobs, (a, b) -> {
+                long timeA = a.createdAt != null ? a.createdAt.getTime() : 0L;
+                long timeB = b.createdAt != null ? b.createdAt.getTime() : 0L;
+                return Long.compare(timeB, timeA);
+            });
+        }
+    }
+
+    private float distanceToJobMeters(Job job) {
+        if (job.latitude == 0.0 && job.longitude == 0.0) {
+            return Float.MAX_VALUE;
+        }
+        float[] results = new float[1];
+        Location.distanceBetween(userLat, userLng, job.latitude, job.longitude, results);
+        return results[0];
+    }
+
+    private void ensureLocationForAction() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED) {
+            resolveUserLocation();
+            applyFiltersAndDisplay();
+        } else {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+    }
+
+    private void resolveUserLocation() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            userLat = AppConstants.DEFAULT_LAT;
+            userLng = AppConstants.DEFAULT_LNG;
+            return;
+        }
+        LocationManager lm = (LocationManager) requireContext().getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) {
+            userLat = AppConstants.DEFAULT_LAT;
+            userLng = AppConstants.DEFAULT_LNG;
+            return;
+        }
+        Location best = null;
+        for (String provider : new String[]{
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER}) {
+            if (lm.isProviderEnabled(provider)) {
+                Location loc = lm.getLastKnownLocation(provider);
+                if (loc != null && (best == null || loc.getAccuracy() < best.getAccuracy())) {
+                    best = loc;
+                }
+            }
+        }
+        if (best != null) {
+            userLat = best.getLatitude();
+            userLng = best.getLongitude();
+        } else {
+            userLat = AppConstants.DEFAULT_LAT;
+            userLng = AppConstants.DEFAULT_LNG;
+        }
+    }
+
+    private void initMapIfNeeded() {
+        Fragment existing = getChildFragmentManager().findFragmentById(R.id.mapContainer);
+        if (existing instanceof SupportMapFragment) {
+            ((SupportMapFragment) existing).getMapAsync(map -> {
+                googleMap = map;
+                setupMapInteractions();
+                updateMapMarkers();
+            });
+        } else {
+            SupportMapFragment mapFragment = SupportMapFragment.newInstance();
+            getChildFragmentManager()
+                    .beginTransaction()
+                    .replace(R.id.mapContainer, mapFragment)
+                    .commit();
+            mapFragment.getMapAsync(map -> {
+                googleMap = map;
+                setupMapInteractions();
+                updateMapMarkers();
+            });
+        }
+    }
+
+    private void setupMapInteractions() {
+        if (googleMap == null) return;
+        googleMap.setOnInfoWindowClickListener(marker -> {
+            Object tag = marker.getTag();
+            if (tag instanceof String) {
+                openJobDetail((String) tag);
+            }
+        });
+    }
+
+    private void updateMapMarkers() {
+        if (googleMap == null) return;
+        googleMap.clear();
+
+        NumberFormat nf = NumberFormat.getInstance(new Locale("en", "PH"));
+        double maxDistanceMeters = AppConstants.DEFAULT_RADIUS_KM * 1000.0;
+
+        for (Job job : filteredBrowseJobs) {
+            if (job.latitude == 0.0 && job.longitude == 0.0) continue;
+            float distance = distanceToJobMeters(job);
+            if (distance <= maxDistanceMeters) {
+                LatLng pos = new LatLng(job.latitude, job.longitude);
+                Marker marker = googleMap.addMarker(new MarkerOptions()
+                        .position(pos)
+                        .title(job.title)
+                        .snippet("₱" + nf.format(job.salary) + "/day • " +
+                                (job.employerName != null ? job.employerName : "")));
+                if (marker != null) {
+                    marker.setTag(job.jobId);
+                }
+            }
+        }
+
+        LatLng center = new LatLng(userLat, userLng);
+        googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(center, AppConstants.DEFAULT_MAP_ZOOM));
+    }
+
+    @Override
+    public void onJobClick(Job job) {
+        if (job != null && job.jobId != null) {
+            openJobDetail(job.jobId);
+        }
+    }
+
+    @Override
+    public void onSaveClick(Job job, int position) {
+        if (job == null || job.jobId == null) return;
+        boolean targetSaved = !job.isSaved;
+        job.isSaved = targetSaved;
+        jobAdapter.updateJob(position, job);
+
+        JobEntity entity = jobToEntity(job);
+        dbExecutor.execute(() -> {
+            if (targetSaved) {
+                jobDao.saveJob(entity);
+            } else {
+                jobDao.deleteByJobId(job.jobId);
+            }
+        });
+    }
+
+    private void openJobDetail(String jobId) {
+        Intent intent = new Intent(requireContext(), JobDetailActivity.class);
+        intent.putExtra(JobDetailActivity.EXTRA_JOB_ID, jobId);
+        startActivity(intent);
+    }
+
+    private JobEntity jobToEntity(Job job) {
+        JobEntity entity = new JobEntity();
+        entity.jobId = job.jobId;
+        entity.title = job.title;
+        entity.description = job.description;
+        entity.salary = job.salary;
+        entity.scheduleText = job.scheduleText;
+        entity.location = job.location;
+        entity.category = job.category;
+        entity.employerId = job.employerId;
+        entity.employerName = job.employerName;
+        entity.isVerified = job.isVerified;
+        entity.status = job.status;
+        entity.createdAtMillis = job.createdAt != null ? job.createdAt.getTime() : System.currentTimeMillis();
+        entity.latitude = job.latitude;
+        entity.longitude = job.longitude;
+        return entity;
+    }
+
+    private Job entityToJob(JobEntity entity) {
+        Job job = new Job();
+        job.jobId = entity.jobId;
+        job.title = entity.title;
+        job.description = entity.description;
+        job.salary = entity.salary;
+        job.scheduleText = entity.scheduleText;
+        job.location = entity.location;
+        job.category = entity.category;
+        job.employerId = entity.employerId;
+        job.employerName = entity.employerName;
+        job.isVerified = entity.isVerified;
+        job.status = entity.status;
+        job.createdAt = entity.createdAtMillis > 0 ? new Date(entity.createdAtMillis) : null;
+        job.latitude = entity.latitude;
+        job.longitude = entity.longitude;
+        job.isSaved = true;
+        return job;
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        if (dbExecutor != null) {
+            dbExecutor.shutdown();
+        }
+        googleMap = null;
         binding = null;
     }
 }

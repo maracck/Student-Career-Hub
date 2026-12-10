@@ -1,16 +1,29 @@
 package com.example.studentcareerhub.ui.employer;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.NavigationUI;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.databinding.ActivityEmployerMainBinding;
+import com.example.studentcareerhub.util.NotificationBellHelper;
+import com.example.studentcareerhub.util.NotificationHelper;
+import com.google.firebase.firestore.ListenerRegistration;
 
 public class EmployerMainActivity extends AppCompatActivity {
 
     private ActivityEmployerMainBinding binding;
+    private ListenerRegistration notifListener;
+
+    private final ActivityResultLauncher<String> notifPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {});
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,6 +36,26 @@ public class EmployerMainActivity extends AppCompatActivity {
         if (navHostFragment != null) {
             NavController navController = navHostFragment.getNavController();
             NavigationUI.setupWithNavController(binding.bottomNavEmployer, navController);
+        }
+
+        notifListener = NotificationBellHelper.attach(this, binding.toolbar);
+        NotificationHelper.createChannels(this);
+        requestNotificationPermissionIfNeeded();
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (notifListener != null) {
+            notifListener.remove();
         }
     }
 }

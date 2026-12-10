@@ -3,6 +3,17 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { stream ->
+        localProperties.load(stream)
+    }
+}
+
+def mapsApiKey = localProperties.getProperty('MAPS_API_KEY', '').trim()
+def webClientId = localProperties.getProperty('WEB_CLIENT_ID', '').trim().replace('"', '\\"')
+
 android {
     namespace 'com.example.studentcareerhub'
     compileSdk 36
@@ -15,6 +26,9 @@ android {
         versionName "1.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
+        buildConfigField "String", "WEB_CLIENT_ID", "\"${webClientId}\""
     }
 
     buildTypes {
@@ -29,6 +43,7 @@ android {
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
     }
 }
 
@@ -37,11 +52,12 @@ dependencies {
     implementation libs.material
     implementation libs.activity
     implementation libs.constraintlayout
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     implementation libs.credentials
     implementation libs.credentials.play.services.auth
     implementation libs.play.services.auth
     implementation libs.googleid
-    implementation 'com.facebook.android:facebook-login:latest.release'
+
 
     // Firebase
     implementation platform(libs.firebase.bom)

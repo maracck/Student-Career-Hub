@@ -1,19 +1,25 @@
 package com.example.studentcareerhub.ui.auth;
 
-import android.content.res.ColorStateList;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityRegisterBinding;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.ServerTimestamp;
+import com.google.firebase.storage.FirebaseStorage;
+import com.google.firebase.storage.StorageReference;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -26,7 +32,19 @@ public class RegisterActivity extends AppCompatActivity {
     private FirebaseFirestore mFirestore;
 
     // Tracks the currently selected role ("STUDENT" or "EMPLOYER")
-    private String selectedRole = "STUDENT";
+    private String selectedRole = AppConstants.ROLE_STUDENT;
+    private Uri selectedPermitUri = null;
+    private boolean isGoogleFirstTimeUser = false;
+
+    private final ActivityResultLauncher<String[]> permitPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) {
+                    selectedPermitUri = uri;
+                    String fileName = getFileNameFromUri(uri);
+                    binding.tvPermitFileName.setText(fileName);
+                    binding.tvPermitFileName.setTextColor(getResources().getColor(R.color.primary));
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,6 +56,10 @@ public class RegisterActivity extends AppCompatActivity {
         mFirestore = FirebaseFirestore.getInstance();
 
         setupRoleCards();
+        prefillIfGoogleUser();
+
+        binding.btnSelectPermit.setOnClickListener(v ->
+                permitPickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
 
         binding.btnRegister.setOnClickListener(v -> attemptRegister());
 
@@ -66,7 +88,7 @@ public class RegisterActivity extends AppCompatActivity {
         int primaryBg      = getResources().getColor(R.color.primary_light);
         int surfaceBg      = getResources().getColor(R.color.surface);
 
-        if ("STUDENT".equals(role)) {
+        if (AppConstants.ROLE_STUDENT.equals(role)) {
             binding.cardStudent.setStrokeColor(primaryColor);
             binding.cardStudent.setStrokeWidth(3);
             binding.cardStudent.setCardBackgroundColor(primaryBg);
@@ -76,6 +98,8 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardEmployer.setStrokeWidth(1);
             binding.cardEmployer.setCardBackgroundColor(surfaceBg);
             binding.tvEmployerLabel.setTextColor(secondaryText);
+
+            binding.cardBusinessPermit.setVisibility(View.GONE);
         } else {
             binding.cardEmployer.setStrokeColor(primaryColor);
             binding.cardEmployer.setStrokeWidth(3);
@@ -86,12 +110,30 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardStudent.setStrokeWidth(1);
             binding.cardStudent.setCardBackgroundColor(surfaceBg);
             binding.tvStudentLabel.setTextColor(secondaryText);
+
+            binding.cardBusinessPermit.setVisibility(View.VISIBLE);
         }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     //  Registration Logic
     // ─────────────────────────────────────────────────────────────────────────
+
+    private void prefillIfGoogleUser() {
+        com.google.firebase.auth.FirebaseUser currentUser = mAuth.getCurrentUser();
+        if (currentUser != null) {
+            isGoogleFirstTimeUser = true;
+            if (currentUser.getDisplayName() != null) {
+                binding.etRegisterName.setText(currentUser.getDisplayName());
+            }
+            if (currentUser.getEmail() != null) {
+                binding.etRegisterEmail.setText(currentUser.getEmail());
+                binding.etRegisterEmail.setEnabled(false);
+            }
+            binding.etRegisterPassword.setVisibility(View.GONE);
+            binding.etRegisterConfirmPassword.setVisibility(View.GONE);
+        }
+    }
 
     private void attemptRegister() {
         String name            = binding.etRegisterName.getText() != null
@@ -114,6 +156,13 @@ public class RegisterActivity extends AppCompatActivity {
             Snackbar.make(binding.getRoot(), "Email is required", Snackbar.LENGTH_SHORT).show();
             return;
         }
+
+        if (isGoogleFirstTimeUser && mAuth.getCurrentUser() != null) {
+            setLoading(true);
+            saveUserToFirestore(mAuth.getCurrentUser().getUid(), name, email);
+            return;
+        }
+
         if (TextUtils.isEmpty(password) || password.length() < 6) {
             Snackbar.make(binding.getRoot(), "Password must be at least 6 characters", Snackbar.LENGTH_SHORT).show();
             return;
@@ -181,9 +230,17 @@ public class RegisterActivity extends AppCompatActivity {
             roleDoc.put("logoUrl", "");
             roleDoc.put("address", "");
             roleDoc.put("isVerified", false);
+            roleDoc.put("pendingVerification", false);
             roleDoc.put("contactNumber", "");
-            mFirestore.collection("employers").document(uid).set(roleDoc)
-                    .addOnSuccessListener(unused -> onRegistrationSuccess())
+            roleDoc.put("evidenceUrl", "");
+            mFirestore.collection(AppConstants.COL_EMPLOYERS).document(uid).set(roleDoc)
+                    .addOnSuccessListener(unused -> {
+                        if (selectedPermitUri != null) {
+                            uploadBusinessPermit(uid);
+                        } else {
+                            onRegistrationSuccess();
+                        }
+                    })
                     .addOnFailureListener(e -> {
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
@@ -191,6 +248,59 @@ public class RegisterActivity extends AppCompatActivity {
                                 Snackbar.LENGTH_LONG).show();
                     });
         }
+    }
+
+    private void uploadBusinessPermit(String uid) {
+        StorageReference permitRef = FirebaseStorage.getInstance()
+                .getReference()
+                .child("permits/" + uid + "/permit");
+
+        permitRef.putFile(selectedPermitUri)
+                .continueWithTask(task -> {
+                    if (!task.isSuccessful() && task.getException() != null) {
+                        throw task.getException();
+                    }
+                    return permitRef.getDownloadUrl();
+                })
+                .addOnSuccessListener(downloadUri -> {
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("pendingVerification", true);
+                    updates.put("evidenceUrl", downloadUri.toString());
+
+                    mFirestore.collection(AppConstants.COL_EMPLOYERS).document(uid)
+                            .update(updates)
+                            .addOnSuccessListener(unused -> onRegistrationSuccess())
+                            .addOnFailureListener(e -> {
+                                Toast.makeText(this,
+                                        "Permit uploaded, but profile update failed.",
+                                        Toast.LENGTH_LONG).show();
+                                onRegistrationSuccess();
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    Toast.makeText(this,
+                            "Permit upload failed. You can upload it later from your profile.",
+                            Toast.LENGTH_LONG).show();
+                    onRegistrationSuccess();
+                });
+    }
+
+    private String getFileNameFromUri(Uri uri) {
+        String result = null;
+        if ("content".equals(uri.getScheme())) {
+            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex >= 0) {
+                        result = cursor.getString(nameIndex);
+                    }
+                }
+            }
+        }
+        if (result == null) {
+            result = uri.getLastPathSegment();
+        }
+        return result != null ? result : "Selected file";
     }
 
     private void onRegistrationSuccess() {

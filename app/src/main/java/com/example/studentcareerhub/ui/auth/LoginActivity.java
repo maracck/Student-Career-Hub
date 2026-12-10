@@ -15,6 +15,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 
+import com.example.studentcareerhub.BuildConfig;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.databinding.LoginActivityBinding;
 import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
@@ -24,6 +25,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
+import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -34,9 +37,9 @@ public class LoginActivity extends AppCompatActivity {
 
     private static final String TAG = "LoginActivity";
 
-    // ⚠️ Paste your Web Client ID from Firebase Console > Authentication > Sign-in method > Google
-    // Leave empty ("") to disable Google Sign-In until configured
-    private static final String WEB_CLIENT_ID = "";
+    // Configured via WEB_CLIENT_ID in local.properties (gitignored)
+    // Leave empty ("") in local.properties to disable Google Sign-In until configured
+    private static final String WEB_CLIENT_ID = BuildConfig.WEB_CLIENT_ID;
 
     private LoginActivityBinding binding;
     private FirebaseAuth mAuth;
@@ -107,9 +110,11 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnFailureListener(e -> {
                     setLoading(false);
                     Log.e(TAG, "Email sign-in failed: " + e.getMessage());
-                    Snackbar.make(binding.getRoot(),
-                            "Sign-in failed: " + e.getMessage(),
-                            Snackbar.LENGTH_LONG).show();
+                    String msg = (e instanceof FirebaseAuthInvalidCredentialsException
+                            || e instanceof FirebaseAuthInvalidUserException)
+                            ? "Sign-in failed: Incorrect Email/Password"
+                            : "Sign-in failed: " + e.getMessage();
+                    Snackbar.make(binding.getRoot(), msg, Snackbar.LENGTH_LONG).show();
                 });
     }
 
@@ -205,6 +210,7 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnSuccessListener(doc -> {
                     setLoading(false);
                     if (doc.exists()) {
+                        com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                         String role = doc.getString("role");
                         if ("EMPLOYER".equals(role)) {
                             routeTo(EmployerMainActivity.class);
