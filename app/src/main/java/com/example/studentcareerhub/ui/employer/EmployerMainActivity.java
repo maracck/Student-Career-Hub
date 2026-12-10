@@ -16,20 +16,23 @@ import com.example.studentcareerhub.databinding.ActivityEmployerMainBinding;
 import com.example.studentcareerhub.util.NotificationBellHelper;
 import com.example.studentcareerhub.util.NotificationHelper;
 import com.google.firebase.firestore.ListenerRegistration;
-
+import com.example.studentcareerhub.BuildConfig;
+import android.util.Log;
 public class EmployerMainActivity extends AppCompatActivity {
 
     private ActivityEmployerMainBinding binding;
     private ListenerRegistration notifListener;
 
-    private final ActivityResultLauncher<String> notifPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {});
+    private final ActivityResultLauncher<String> notifPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), isGranted -> {
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         binding = ActivityEmployerMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        Log.d("CartoKey", "length=" + BuildConfig.CARTO_API_KEY.length());
 
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.nav_host_fragment_employer);
@@ -45,8 +48,8 @@ public class EmployerMainActivity extends AppCompatActivity {
 
     private void requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
+                && ContextCompat.checkSelfPermission(this,
+                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
     }

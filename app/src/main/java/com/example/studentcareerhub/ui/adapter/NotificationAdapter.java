@@ -1,5 +1,7 @@
 package com.example.studentcareerhub.ui.adapter;
 
+import android.graphics.Typeface;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +20,16 @@ import java.util.List;
 
 public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapter.ViewHolder> {
 
+    public interface OnNotificationClickListener {
+        void onNotificationClick(Notification notification, int position);
+    }
+
     private List<Notification> notifications = new ArrayList<>();
+    private final OnNotificationClickListener listener;
+
+    public NotificationAdapter(OnNotificationClickListener listener) {
+        this.listener = listener;
+    }
 
     public void setNotifications(List<Notification> notifications) {
         this.notifications = notifications != null ? notifications : new ArrayList<>();
@@ -35,7 +46,7 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        holder.bind(notifications.get(position));
+        holder.bind(notifications.get(position), position, listener);
     }
 
     @Override
@@ -57,9 +68,21 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
             tvTime = itemView.findViewById(R.id.tvNotifTime);
         }
 
-        void bind(Notification notif) {
+        void bind(Notification notif, int position, OnNotificationClickListener listener) {
             tvTitle.setText(notif.title != null ? notif.title : "");
-            tvBody.setText(notif.body != null ? notif.body : "");
+
+            String jobTitle = notif.getDataString("jobTitle");
+            String businessName = notif.getDataString("businessName");
+            String stage = notif.getDataString("stage");
+            if (TextUtils.isEmpty(stage)) {
+                stage = notif.getDataString("status");
+            }
+            if (!TextUtils.isEmpty(jobTitle) && !TextUtils.isEmpty(businessName) && !TextUtils.isEmpty(stage)) {
+                tvBody.setText("Your application to " + jobTitle + " at " + businessName + " is now " + stage);
+            } else {
+                tvBody.setText(notif.body != null ? notif.body : "");
+            }
+
             tvTime.setText(notif.createdAt != null ? DateUtil.getRelativeTime(notif.createdAt) : "");
 
             if (unreadIndicator != null) {
@@ -70,6 +93,14 @@ public class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapte
                     ? ContextCompat.getColor(itemView.getContext(), R.color.text_secondary)
                     : ContextCompat.getColor(itemView.getContext(), R.color.text_primary);
             tvTitle.setTextColor(textColor);
+            tvTitle.setTypeface(null, notif.read ? Typeface.NORMAL : Typeface.BOLD);
+            tvBody.setTypeface(null, notif.read ? Typeface.NORMAL : Typeface.BOLD);
+
+            itemView.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onNotificationClick(notif, position);
+                }
+            });
         }
     }
 }

@@ -13,13 +13,15 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
-import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.ui.chat.ChatActivity;
+import com.example.studentcareerhub.util.AvatarLoader;
 import com.example.studentcareerhub.util.ConversationHelper;
+import com.example.studentcareerhub.util.SnackbarHelper;
+import com.example.studentcareerhub.util.ToolbarHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
@@ -58,7 +60,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
         }
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        toolbar.setNavigationOnClickListener(v -> finish());
+        ToolbarHelper.setupSecondaryToolbar(this, toolbar, toolbar);
 
         MaterialButton btnMessage = findViewById(R.id.btnMessageStudent);
         if (btnMessage != null && !TextUtils.isEmpty(jobId)) {
@@ -81,13 +83,8 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                             if (tvName != null) tvName.setText(studentName);
                         }
                         ImageView ivPhoto = findViewById(R.id.ivStudentPhoto);
-                        if (ivPhoto != null && !TextUtils.isEmpty(user.photoUrl)) {
-                            Glide.with(this)
-                                    .load(user.photoUrl)
-                                    .placeholder(R.drawable.ic_person)
-                                    .error(R.drawable.ic_person)
-                                    .circleCrop()
-                                    .into(ivPhoto);
+                        if (ivPhoto != null) {
+                            AvatarLoader.load(ivPhoto, user.photoBase64, user.photoUrl);
                         }
                     }
                 });
@@ -97,10 +94,11 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                 .addOnSuccessListener(doc -> {
                     Student student = doc.toObject(Student.class);
                     if (student == null) {
-                        Toast.makeText(this, "Profile not found.", Toast.LENGTH_SHORT).show();
+                        SnackbarHelper.show(this, "Profile not found.");
                         return;
                     }
 
+                    TextView tvSchool = findViewById(R.id.tvSchool);
                     TextView tvCourse = findViewById(R.id.tvCourse);
                     TextView tvYearLevel = findViewById(R.id.tvYearLevel);
                     TextView tvResumeStatus = findViewById(R.id.tvResumeStatus);
@@ -108,6 +106,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                     ChipGroup cgSkills = findViewById(R.id.cgSkills);
                     ChipGroup cgSchedule = findViewById(R.id.cgSchedule);
 
+                    if (tvSchool != null) tvSchool.setText(!TextUtils.isEmpty(student.school) ? student.school : "—");
                     if (tvCourse != null) tvCourse.setText(student.course != null ? student.course : "—");
                     if (tvYearLevel != null) tvYearLevel.setText(student.yearLevel != null ? student.yearLevel : "—");
 
@@ -140,7 +139,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                                     try {
                                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(student.resumeUrl)));
                                     } catch (Exception e) {
-                                        Toast.makeText(this, "No app found to open resume.", Toast.LENGTH_SHORT).show();
+                                        SnackbarHelper.show(this, "No app found to open resume.");
                                     }
                                 });
                             }
@@ -148,7 +147,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                     }
                 })
                 .addOnFailureListener(e ->
-                        Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show());
+                        SnackbarHelper.show(this, getString(R.string.error_generic)));
     }
 
     private Chip createStaticTagChip(String text) {
@@ -180,7 +179,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
 
             @Override
             public void onError(Exception e) {
-                Toast.makeText(StudentProfileViewActivity.this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                SnackbarHelper.show(StudentProfileViewActivity.this, getString(R.string.error_generic));
             }
         };
 
@@ -201,7 +200,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                                 jobId, jobTitle != null ? jobTitle : "",
                                 callback);
                     })
-                    .addOnFailureListener(e -> Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show());
+                    .addOnFailureListener(e -> SnackbarHelper.show(this, getString(R.string.error_generic)));
         }
     }
 }

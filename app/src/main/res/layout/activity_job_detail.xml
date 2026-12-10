@@ -226,8 +226,8 @@
                             app:strokeColor="@color/border"
                             app:strokeWidth="1dp">
 
-                            <FrameLayout
-                                android:id="@+id/miniMapContainer"
+                            <org.osmdroid.views.MapView
+                                android:id="@+id/miniMapView"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent" />
                         </com.google.android.material.card.MaterialCardView>

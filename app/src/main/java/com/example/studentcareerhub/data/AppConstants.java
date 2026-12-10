@@ -35,6 +35,29 @@ public final class AppConstants {
             "Weekends (Flexible)"
     ));
 
+    // ── Predefined Schools (Camarines Norte + Other) ──
+    public static final String SCHOOL_OTHER = "Other (type your own)";
+    public static final List<String> SCHOOLS = Collections.unmodifiableList(Arrays.asList(
+            "Camarines Norte State College (CNSC)",
+            "Mabini Colleges",
+            "La Consolacion College of Daet",
+            "Our Lady of Lourdes College Foundation",
+            "STI College Daet",
+            "AMA Computer Learning Center (ACLC) Daet",
+            "Jose Panganiban National High School / Senior High",
+            "Vinzons Pilot High School / Senior High",
+            SCHOOL_OTHER
+    ));
+
+    // ── Employer Contact Roles ──
+    public static final List<String> EMPLOYER_ROLES = Collections.unmodifiableList(Arrays.asList(
+            "Owner",
+            "Manager",
+            "HR",
+            "Staff",
+            "Other"
+    ));
+
     // ── Predefined Courses / Programs ──
     public static final List<String> COURSES = Collections.unmodifiableList(Arrays.asList(
             "BS Computer Science",
@@ -97,7 +120,9 @@ public final class AppConstants {
     // ── Map Defaults (Daet, Camarines Norte) ──
     public static final double DEFAULT_LAT = 14.1122;
     public static final double DEFAULT_LNG = 122.9553;
-    public static final float DEFAULT_MAP_ZOOM = 12f;
+    public static final double DEFAULT_MAP_ZOOM = 12.0;
+    public static final double PICKER_MAP_ZOOM = 15.0;
+    public static final double DETAIL_MAP_ZOOM = 16.0;
     public static final double DEFAULT_RADIUS_KM = 25.0;
 
     // ── SharedPreferences Keys ──

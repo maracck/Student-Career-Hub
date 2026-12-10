@@ -17,13 +17,16 @@ import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.ActivityJobDetailBinding;
 import com.example.studentcareerhub.util.AuthHelper;
 import com.example.studentcareerhub.util.DateUtil;
+import com.example.studentcareerhub.util.MapTileHelper;
 import com.example.studentcareerhub.util.ProfileCompletionUtil;
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.SupportMapFragment;
-import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.MarkerOptions;
+import com.example.studentcareerhub.util.SnackbarHelper;
+import com.example.studentcareerhub.util.ToolbarHelper;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.CopyrightOverlay;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -66,7 +69,7 @@ public class JobDetailActivity extends AppCompatActivity {
     }
 
     private void setupToolbar() {
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        ToolbarHelper.setupSecondaryToolbar(this, binding.toolbar, binding.toolbar);
         binding.btnSave.setOnClickListener(v -> toggleSaveJob());
     }
 
@@ -80,7 +83,8 @@ public class JobDetailActivity extends AppCompatActivity {
     }
 
     private void toggleSaveJob() {
-        if (currentJob == null) return;
+        if (currentJob == null)
+            return;
         boolean targetSaved = !isSaved;
         JobEntity entity = jobToEntity(currentJob);
         dbExecutor.execute(() -> {
@@ -94,7 +98,8 @@ public class JobDetailActivity extends AppCompatActivity {
 
     private void loadStudentProfile() {
         String uid = AuthHelper.getCurrentUid();
-        if (uid == null) return;
+        if (uid == null)
+            return;
         FirestoreHelper.getInstance().studentDoc(uid).get()
                 .addOnSuccessListener(doc -> {
                     if (doc.exists()) {
@@ -186,29 +191,30 @@ public class JobDetailActivity extends AppCompatActivity {
         double lat = (job.latitude == 0.0 && job.longitude == 0.0) ? AppConstants.DEFAULT_LAT : job.latitude;
         double lng = (job.latitude == 0.0 && job.longitude == 0.0) ? AppConstants.DEFAULT_LNG : job.longitude;
 
-        SupportMapFragment mapFragment = SupportMapFragment.newInstance();
-        getSupportFragmentManager()
-                .beginTransaction()
-                .replace(R.id.miniMapContainer, mapFragment)
-                .commit();
+        GeoPoint jobGeoPoint = new GeoPoint(lat, lng);
+        binding.miniMapView.setTileSource(MapTileHelper.getDefaultTileSource());
+        binding.miniMapView.setMultiTouchControls(false);
+        binding.miniMapView.setOnTouchListener((v, event) -> true);
+        binding.miniMapView.getController().setZoom(AppConstants.DETAIL_MAP_ZOOM);
+        binding.miniMapView.getController().setCenter(jobGeoPoint);
 
-        mapFragment.getMapAsync(googleMap -> {
-            LatLng position = new LatLng(lat, lng);
-            googleMap.getUiSettings().setScrollGesturesEnabled(false);
-            googleMap.getUiSettings().setZoomGesturesEnabled(false);
-            googleMap.addMarker(new MarkerOptions()
-                    .position(position)
-                    .title(job.title != null ? job.title : "Job Location"));
-            googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(position, 14f));
-        });
+        binding.miniMapView.getOverlays().clear();
+        binding.miniMapView.getOverlays().add(new CopyrightOverlay(this));
+        Marker jobMarker = new Marker(binding.miniMapView);
+        jobMarker.setPosition(jobGeoPoint);
+        jobMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
+        jobMarker.setTitle(job.title != null ? job.title : "Job Location");
+        binding.miniMapView.getOverlays().add(jobMarker);
+        binding.miniMapView.invalidate();
     }
 
     private void setupApplyButton() {
         binding.btnApply.setOnClickListener(v -> {
-            if (currentJob == null) return;
+            if (currentJob == null)
+                return;
 
             if (!AuthHelper.isLoggedIn()) {
-                Toast.makeText(this, "Please sign in to apply.", Toast.LENGTH_SHORT).show();
+                SnackbarHelper.show(binding.getRoot(), "Please sign in to apply.");
                 return;
             }
 
@@ -224,7 +230,8 @@ public class JobDetailActivity extends AppCompatActivity {
             if (!currentJob.isVerified) {
                 new MaterialAlertDialogBuilder(this)
                         .setTitle("Unverified Employer")
-                        .setMessage("This employer has not been verified yet. Please exercise caution and verify job details before sharing sensitive information.")
+                        .setMessage(
+                                "This employer has not been verified yet. Please exercise caution and verify job details before sharing sensitive information.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Proceed Anyway", (dialog, which) -> submitApplication())
                         .show();
@@ -237,7 +244,8 @@ public class JobDetailActivity extends AppCompatActivity {
 
     private void submitApplication() {
         String uid = AuthHelper.getCurrentUid();
-        if (uid == null || currentJob == null || currentJob.jobId == null) return;
+        if (uid == null || currentJob == null || currentJob.jobId == null)
+            return;
 
         binding.btnApply.setEnabled(false);
 
@@ -254,8 +262,7 @@ public class JobDetailActivity extends AppCompatActivity {
                     }
 
                     // Build application document
-                    com.example.studentcareerhub.data.model.Application application =
-                            new com.example.studentcareerhub.data.model.Application();
+                    com.example.studentcareerhub.data.model.Application application = new com.example.studentcareerhub.data.model.Application();
                     application.jobId = currentJob.jobId;
                     application.jobTitle = currentJob.title;
                     application.employerName = currentJob.employerName;
@@ -271,12 +278,12 @@ public class JobDetailActivity extends AppCompatActivity {
                                 binding.btnApply.setEnabled(false);
                             })
                             .addOnFailureListener(e -> {
-                                Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                                 binding.btnApply.setEnabled(true);
                             });
                 })
                 .addOnFailureListener(e -> {
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                     binding.btnApply.setEnabled(true);
                 });
     }
@@ -301,8 +308,27 @@ public class JobDetailActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (binding != null) {
+            binding.miniMapView.onResume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (binding != null) {
+            binding.miniMapView.onPause();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (binding != null) {
+            binding.miniMapView.onDetach();
+        }
         if (dbExecutor != null) {
             dbExecutor.shutdown();
         }

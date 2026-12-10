@@ -30,14 +30,14 @@ import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentSearchBinding;
 import com.example.studentcareerhub.ui.adapter.JobAdapter;
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.SupportMapFragment;
-import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.Marker;
-import com.google.android.gms.maps.model.MarkerOptions;
+import com.example.studentcareerhub.util.MapTileHelper;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.firestore.DocumentSnapshot;
+
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.CopyrightOverlay;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,20 +69,22 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     private int currentTab = TAB_BROWSE;
     private boolean isMapView = false;
 
-    private GoogleMap googleMap;
+    private boolean mapInitialized = false;
+    private boolean hasLoadedOnce = false;
     private double userLat = AppConstants.DEFAULT_LAT;
     private double userLng = AppConstants.DEFAULT_LNG;
 
-    private final ActivityResultLauncher<String> locationPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+    private final ActivityResultLauncher<String> locationPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), isGranted -> {
                 if (isGranted) {
                     resolveUserLocation();
                 } else {
                     userLat = AppConstants.DEFAULT_LAT;
                     userLng = AppConstants.DEFAULT_LNG;
-                    Toast.makeText(requireContext(),
-                            "Location permission denied. Using Daet center.",
-                            Toast.LENGTH_SHORT).show();
+                    if (binding != null) {
+                        SnackbarHelper.show(binding.getRoot(),
+                                "Location permission denied. Using Daet center.");
+                    }
                 }
                 applyFiltersAndDisplay();
             });
@@ -90,7 +92,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
-                             @Nullable Bundle savedInstanceState) {
+            @Nullable Bundle savedInstanceState) {
         binding = FragmentSearchBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -138,17 +140,20 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
             }
 
             @Override
-            public void onTabUnselected(TabLayout.Tab tab) {}
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
 
             @Override
-            public void onTabReselected(TabLayout.Tab tab) {}
+            public void onTabReselected(TabLayout.Tab tab) {
+            }
         });
     }
 
     private void setupSearchAndButtons() {
         binding.etSearchQuery.addTextChangedListener(new TextWatcher() {
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -156,7 +161,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
             }
 
             @Override
-            public void afterTextChanged(Editable s) {}
+            public void afterTextChanged(Editable s) {
+            }
         });
 
         binding.btnFilters.setOnClickListener(v -> {
@@ -208,7 +214,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
     private void loadStudentProfile() {
         String uid = FirestoreHelper.getInstance().getCurrentUid();
-        if (uid == null) return;
+        if (uid == null)
+            return;
         FirestoreHelper.getInstance().studentDoc(uid).get()
                 .addOnSuccessListener(doc -> {
                     if (doc.exists()) {
@@ -218,14 +225,22 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void loadActiveJobs() {
-        if (binding == null) return;
-        binding.progressBar.setVisibility(View.VISIBLE);
+        if (binding == null)
+            return;
+        if (!hasLoadedOnce) {
+            com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvSearchJobs, 4);
+        } else {
+            binding.progressBar.setVisibility(View.VISIBLE);
+        }
 
         FirestoreHelper.getInstance().jobsCol()
                 .whereEqualTo("status", AppConstants.JOB_ACTIVE)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
-                    if (binding == null) return;
+                    if (binding == null)
+                        return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     allActiveJobs.clear();
@@ -240,12 +255,15 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     applyFiltersAndDisplay();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (binding == null)
+                        return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     com.google.android.material.snackbar.Snackbar.make(binding.getRoot(),
-                                    "Failed to load jobs",
-                                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            "Failed to load jobs",
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
                             .setAction("Retry", v -> loadActiveJobs())
                             .show();
                     applyFiltersAndDisplay();
@@ -253,7 +271,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void applyFiltersAndDisplay() {
-        if (binding == null) return;
+        if (binding == null)
+            return;
 
         String query = binding.etSearchQuery.getText() != null
                 ? binding.etSearchQuery.getText().toString().trim().toLowerCase(Locale.getDefault())
@@ -278,11 +297,16 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         // Browse tab filtering
         filteredBrowseJobs.clear();
         for (Job job : allActiveJobs) {
-            if (!matchesKeyword(job, query)) continue;
-            if (!matchesCategory(job)) continue;
-            if (job.salary < filterState.minSalary) continue;
-            if (filterState.verifiedOnly && !job.isVerified) continue;
-            if (!matchesSchedule(job)) continue;
+            if (!matchesKeyword(job, query))
+                continue;
+            if (!matchesCategory(job))
+                continue;
+            if (job.salary < filterState.minSalary)
+                continue;
+            if (filterState.verifiedOnly && !job.isVerified)
+                continue;
+            if (!matchesSchedule(job))
+                continue;
             filteredBrowseJobs.add(job);
         }
 
@@ -303,7 +327,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private boolean matchesKeyword(Job job, String query) {
-        if (query.isEmpty()) return true;
+        if (query.isEmpty())
+            return true;
         return containsIgnoreCase(job.title, query)
                 || containsIgnoreCase(job.description, query)
                 || containsIgnoreCase(job.employerName, query)
@@ -331,7 +356,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                 }
             }
         }
-        if (targetSchedules.isEmpty()) return true;
+        if (targetSchedules.isEmpty())
+            return true;
 
         List<String> jobSchedules = job.getScheduleList();
         for (String jobTag : jobSchedules) {
@@ -373,8 +399,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void ensureLocationForAction() {
-        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED) {
+        if (ContextCompat.checkSelfPermission(requireContext(),
+                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             resolveUserLocation();
             applyFiltersAndDisplay();
         } else {
@@ -383,8 +409,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void resolveUserLocation() {
-        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
+        if (ContextCompat.checkSelfPermission(requireContext(),
+                Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             userLat = AppConstants.DEFAULT_LAT;
             userLng = AppConstants.DEFAULT_LNG;
             return;
@@ -396,10 +422,10 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
             return;
         }
         Location best = null;
-        for (String provider : new String[]{
+        for (String provider : new String[] {
                 LocationManager.GPS_PROVIDER,
                 LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER}) {
+                LocationManager.PASSIVE_PROVIDER }) {
             if (lm.isProviderEnabled(provider)) {
                 Location loc = lm.getLastKnownLocation(provider);
                 if (loc != null && (best == null || loc.getAccuracy() < best.getAccuracy())) {
@@ -417,62 +443,59 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void initMapIfNeeded() {
-        Fragment existing = getChildFragmentManager().findFragmentById(R.id.mapContainer);
-        if (existing instanceof SupportMapFragment) {
-            ((SupportMapFragment) existing).getMapAsync(map -> {
-                googleMap = map;
-                setupMapInteractions();
-                updateMapMarkers();
-            });
-        } else {
-            SupportMapFragment mapFragment = SupportMapFragment.newInstance();
-            getChildFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.mapContainer, mapFragment)
-                    .commit();
-            mapFragment.getMapAsync(map -> {
-                googleMap = map;
-                setupMapInteractions();
-                updateMapMarkers();
-            });
+        if (binding == null)
+            return;
+        if (!mapInitialized) {
+            binding.mapView.setTileSource(MapTileHelper.getDefaultTileSource());
+            binding.mapView.setMultiTouchControls(true);
+            mapInitialized = true;
         }
-    }
-
-    private void setupMapInteractions() {
-        if (googleMap == null) return;
-        googleMap.setOnInfoWindowClickListener(marker -> {
-            Object tag = marker.getTag();
-            if (tag instanceof String) {
-                openJobDetail((String) tag);
-            }
-        });
+        updateMapMarkers();
     }
 
     private void updateMapMarkers() {
-        if (googleMap == null) return;
-        googleMap.clear();
+        if (binding == null)
+            return;
+        if (!mapInitialized) {
+            binding.mapView.setTileSource(MapTileHelper.getDefaultTileSource());
+            binding.mapView.setMultiTouchControls(true);
+            mapInitialized = true;
+        }
+        binding.mapView.getOverlays().clear();
+        binding.mapView.getOverlays().add(new CopyrightOverlay(requireContext())); // required attribution
 
         NumberFormat nf = NumberFormat.getInstance(new Locale("en", "PH"));
         double maxDistanceMeters = AppConstants.DEFAULT_RADIUS_KM * 1000.0;
+        int nearbyCount = 0;
 
         for (Job job : filteredBrowseJobs) {
-            if (job.latitude == 0.0 && job.longitude == 0.0) continue;
+            if (job.latitude == 0.0 && job.longitude == 0.0)
+                continue;
             float distance = distanceToJobMeters(job);
             if (distance <= maxDistanceMeters) {
-                LatLng pos = new LatLng(job.latitude, job.longitude);
-                Marker marker = googleMap.addMarker(new MarkerOptions()
-                        .position(pos)
-                        .title(job.title)
-                        .snippet("₱" + nf.format(job.salary) + "/day • " +
-                                (job.employerName != null ? job.employerName : "")));
-                if (marker != null) {
-                    marker.setTag(job.jobId);
-                }
+                nearbyCount++;
+                GeoPoint pos = new GeoPoint(job.latitude, job.longitude);
+                Marker marker = new Marker(binding.mapView);
+                marker.setPosition(pos);
+                marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
+                marker.setTitle(job.title);
+                marker.setSnippet("₱" + nf.format(job.salary) + "/day • " +
+                        (job.employerName != null ? job.employerName : ""));
+                marker.setOnMarkerClickListener((clickedMarker, mapView) -> {
+                    if (job.jobId != null) {
+                        openJobDetail(job.jobId);
+                    }
+                    return true;
+                });
+                binding.mapView.getOverlays().add(marker);
             }
         }
 
-        LatLng center = new LatLng(userLat, userLng);
-        googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(center, AppConstants.DEFAULT_MAP_ZOOM));
+        binding.tvEmptyMap.setVisibility(nearbyCount == 0 ? View.VISIBLE : View.GONE);
+        GeoPoint center = new GeoPoint(userLat, userLng);
+        binding.mapView.getController().setZoom(AppConstants.DEFAULT_MAP_ZOOM);
+        binding.mapView.getController().setCenter(center);
+        binding.mapView.invalidate();
     }
 
     @Override
@@ -484,7 +507,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
     @Override
     public void onSaveClick(Job job, int position) {
-        if (job == null || job.jobId == null) return;
+        if (job == null || job.jobId == null)
+            return;
         boolean targetSaved = !job.isSaved;
         job.isSaved = targetSaved;
         jobAdapter.updateJob(position, job);
@@ -545,12 +569,31 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (binding != null && mapInitialized) {
+            binding.mapView.onResume();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (binding != null && mapInitialized) {
+            binding.mapView.onPause();
+        }
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         if (dbExecutor != null) {
             dbExecutor.shutdown();
         }
-        googleMap = null;
+        if (binding != null && mapInitialized) {
+            binding.mapView.onDetach();
+        }
+        mapInitialized = false;
         binding = null;
     }
 }

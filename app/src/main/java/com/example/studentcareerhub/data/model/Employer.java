@@ -7,6 +7,9 @@ public class Employer {
     public String uid;
     public String businessName;
     public String logoUrl;
+    public String photoBase64;
+    public String contactPersonName;
+    public String contactPersonRole;
     public String address;
     public boolean isVerified;
     public boolean pendingVerification;

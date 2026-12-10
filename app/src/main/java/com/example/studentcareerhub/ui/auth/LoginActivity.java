@@ -198,7 +198,8 @@ public class LoginActivity extends AppCompatActivity {
         } catch (Exception e) {
             setLoading(false);
             Log.e(TAG, "Failed to parse Google credential: " + e.getMessage());
-            Toast.makeText(this, "Sign-in error. Please try again.", Toast.LENGTH_SHORT).show();
+            com.example.studentcareerhub.util.SnackbarHelper.show(
+                    binding.getRoot(), "Sign-in error. Please try again.");
         }
     }
 
@@ -222,9 +223,8 @@ public class LoginActivity extends AppCompatActivity {
                     } else {
                         // No Firestore document — Google sign-in for first-time user
                         // Send to Register to pick a role
-                        Toast.makeText(this,
-                                "Please complete your registration.",
-                                Toast.LENGTH_SHORT).show();
+                        com.example.studentcareerhub.util.SnackbarHelper.show(
+                                binding.getRoot(), "Please complete your registration.");
                         routeTo(RegisterActivity.class);
                     }
                 })

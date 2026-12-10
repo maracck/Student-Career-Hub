@@ -13,7 +13,7 @@
         android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
         app:title="@string/my_applications"
-        app:titleTextColor="@color/text_primary"
+        app:titleTextAppearance="@style/TextAppearance.StudentCareerHub.ToolbarTitle"
         app:elevation="2dp" />
 
     <!-- Filter Chips -->

@@ -58,7 +58,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
             return;
         }
 
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        com.example.studentcareerhub.util.ToolbarHelper.setupSecondaryToolbar(
+                this, binding.toolbar, binding.getRoot());
         if (jobTitle != null && !jobTitle.isEmpty()) {
             binding.tvJobTitle.setText("Applicants for " + jobTitle);
         } else {
@@ -122,7 +123,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 })
                 .addOnFailureListener(e -> {
                     binding.progressBar.setVisibility(View.GONE);
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 
@@ -182,7 +184,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
 
             @Override
             public void onError(Exception e) {
-                Toast.makeText(ApplicantsActivity.this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                com.example.studentcareerhub.util.SnackbarHelper.show(
+                        binding.getRoot(), getString(R.string.error_generic));
             }
         };
 
@@ -201,7 +204,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                                 application.employerId, resolvedName,
                                 application.jobId, jTitle, callback);
                     })
-                    .addOnFailureListener(e -> Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show());
+                    .addOnFailureListener(e -> com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic)));
         }
     }
 
@@ -217,7 +221,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 interview.set(year, month, day, hour, minute, 0);
                 interview.set(Calendar.MILLISECOND, 0);
                 updateStatus(application, AppConstants.STATUS_ACCEPTED, interview.getTime());
-                Toast.makeText(this, "Accepted — interview date set.", Toast.LENGTH_SHORT).show();
+                com.example.studentcareerhub.util.SnackbarHelper.show(
+                        binding.getRoot(), "Accepted — interview date set.");
             }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show();
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
     }
@@ -240,7 +245,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 .setPositiveButton("Reject", (d, w) -> {
                     String reason = etReason.getText() != null ? etReason.getText().toString().trim() : "";
                     updateStatus(application, AppConstants.STATUS_REJECTED, null, reason);
-                    Toast.makeText(this, "Applicant rejected.", Toast.LENGTH_SHORT).show();
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), "Applicant rejected.");
                 })
                 .show();
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
@@ -256,7 +262,8 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.confirm, (d, w) -> {
                     updateStatus(application, AppConstants.STATUS_HIRED, null);
-                    Toast.makeText(this, "Marked as hired!", Toast.LENGTH_SHORT).show();
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), "Marked as hired!");
                 })
                 .show();
     }

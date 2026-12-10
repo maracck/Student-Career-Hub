@@ -9,6 +9,7 @@ public class User {
     public String email;
     public String role;       // "STUDENT" or "EMPLOYER"
     public String photoUrl;
+    public String photoBase64;
     @ServerTimestamp
     public Date createdAt;
 

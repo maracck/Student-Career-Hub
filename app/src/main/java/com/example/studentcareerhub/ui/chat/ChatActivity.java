@@ -13,7 +13,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
-import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Conversation;
@@ -23,6 +22,8 @@ import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.ActivityChatBinding;
 import com.example.studentcareerhub.ui.adapter.MessageAdapter;
 import com.example.studentcareerhub.ui.employer.StudentProfileViewActivity;
+import com.example.studentcareerhub.util.AvatarLoader;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
@@ -134,18 +135,33 @@ public class ChatActivity extends AppCompatActivity {
 
                     FirestoreHelper.getInstance().userDoc(otherUid).get()
                             .addOnSuccessListener(userDoc -> {
+                                String photoBase64 = userDoc.getString("photoBase64");
                                 String photoUrl = userDoc.getString("photoUrl");
                                 String role = userDoc.getString("role");
-                                if (!TextUtils.isEmpty(photoUrl)) {
-                                    Glide.with(this).load(photoUrl).circleCrop()
-                                            .placeholder(R.drawable.ic_person).into(binding.ivChatAvatar);
-                                } else if (AppConstants.ROLE_EMPLOYER.equals(role)) {
+                                if (!TextUtils.isEmpty(photoBase64) || !TextUtils.isEmpty(photoUrl)) {
+                                    AvatarLoader.load(binding.ivChatAvatar, photoBase64, photoUrl);
+                                }
+                                if (AppConstants.ROLE_EMPLOYER.equals(role)) {
                                     FirestoreHelper.getInstance().employerDoc(otherUid).get()
                                             .addOnSuccessListener(empDoc -> {
-                                                String logoUrl = empDoc.getString("logoUrl");
-                                                if (!TextUtils.isEmpty(logoUrl)) {
-                                                    Glide.with(this).load(logoUrl).circleCrop()
-                                                            .placeholder(R.drawable.ic_person).into(binding.ivChatAvatar);
+                                                Employer emp = empDoc.toObject(Employer.class);
+                                                if (emp == null) return;
+                                                if (TextUtils.isEmpty(photoBase64) && TextUtils.isEmpty(photoUrl)) {
+                                                    AvatarLoader.load(binding.ivChatAvatar, emp.photoBase64, emp.logoUrl);
+                                                }
+                                                StringBuilder header = new StringBuilder();
+                                                if (!TextUtils.isEmpty(emp.businessName)) {
+                                                    header.append(emp.businessName.trim());
+                                                }
+                                                if (!TextUtils.isEmpty(emp.contactPersonName)) {
+                                                    if (header.length() > 0) header.append(" · ");
+                                                    header.append(emp.contactPersonName.trim());
+                                                    if (!TextUtils.isEmpty(emp.contactPersonRole)) {
+                                                        header.append(" (").append(emp.contactPersonRole.trim()).append(")");
+                                                    }
+                                                }
+                                                if (header.length() > 0) {
+                                                    binding.tvChatTitle.setText(header.toString());
                                                 }
                                             });
                                 }
@@ -155,7 +171,7 @@ public class ChatActivity extends AppCompatActivity {
 
     private void peekOtherProfile() {
         if (TextUtils.isEmpty(otherUid)) {
-            Toast.makeText(this, "Profile still loading...", Toast.LENGTH_SHORT).show();
+            SnackbarHelper.show(binding.getRoot(), "Profile still loading...");
             return;
         }
         FirestoreHelper.getInstance().userDoc(otherUid).get()
@@ -182,7 +198,7 @@ public class ChatActivity extends AppCompatActivity {
                                 });
                     }
                 })
-                .addOnFailureListener(e -> Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show());
+                .addOnFailureListener(e -> SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic)));
     }
 
     private void listenToMessages() {
@@ -251,7 +267,7 @@ public class ChatActivity extends AppCompatActivity {
                     binding.btnSend.setEnabled(true);
                 })
                 .addOnFailureListener(e -> {
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                     binding.btnSend.setEnabled(true);
                 });
     }

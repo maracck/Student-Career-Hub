@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // User profiles: readable by signed-in users (for names/avatars), writable only by owner
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isOwner(uid);
+    }
+
+    // Student profiles: readable by signed-in users (for employers viewing applicants), writable only by owner
+    match /students/{uid} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isOwner(uid);
+    }
+
+    // Employer profiles: readable by signed-in users, writable only by owner (cannot self-verify)
+    match /employers/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid) && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false);
+      allow update: if isOwner(uid) && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == resource.data.isVerified);
+      allow delete: if isOwner(uid);
+    }
+
+    // Job postings: readable by signed-in users, writable only by the owning employer
+    match /jobs/{jobId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.employerId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.employerId == request.auth.uid;
+    }
+
+    // Applications: readable/updatable only by the student or employer involved
+    match /applications/{appId} {
+      allow read: if isSignedIn()
+        && (resource.data.studentId == request.auth.uid || resource.data.employerId == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.studentId == request.auth.uid;
+      allow update: if isSignedIn()
+        && (resource.data.studentId == request.auth.uid || resource.data.employerId == request.auth.uid);
+      allow delete: if isSignedIn() && resource.data.studentId == request.auth.uid;
+    }
+
+    // Conversations and messages: accessible only to participants
+    match /conversations/{convId} {
+      allow read, update: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn() && request.auth.uid in request.resource.data.participants;
+
+      match /messages/{msgId} {
+        allow read, create, update: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+      }
+    }
+
+    // Notifications: readable and updatable only by recipient userId; creatable by signed-in users
+    match /notifications/{notifId} {
+      allow read, update: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+  }
+}
