@@ -103,6 +103,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         dbExecutor = Executors.newSingleThreadExecutor();
 
         setupRecyclerView();
+        binding.swipeRefresh.setOnRefreshListener(this::loadActiveJobs);
         setupTabs();
         setupSearchAndButtons();
         observeSavedJobs();
@@ -226,6 +227,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null) return;
                     binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
                     allActiveJobs.clear();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Job job = doc.toObject(Job.class);
@@ -240,9 +242,12 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                 .addOnFailureListener(e -> {
                     if (binding == null) return;
                     binding.progressBar.setVisibility(View.GONE);
-                    Toast.makeText(requireContext(),
-                            "Failed to load jobs: " + e.getMessage(),
-                            Toast.LENGTH_SHORT).show();
+                    binding.swipeRefresh.setRefreshing(false);
+                    com.google.android.material.snackbar.Snackbar.make(binding.getRoot(),
+                                    "Failed to load jobs",
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            .setAction("Retry", v -> loadActiveJobs())
+                            .show();
                     applyFiltersAndDisplay();
                 });
     }

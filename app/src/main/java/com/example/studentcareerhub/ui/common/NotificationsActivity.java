@@ -42,6 +42,7 @@ public class NotificationsActivity extends AppCompatActivity {
         adapter = new NotificationAdapter();
         binding.rvNotifications.setLayoutManager(new LinearLayoutManager(this));
         binding.rvNotifications.setAdapter(adapter);
+        binding.btnRetry.setOnClickListener(v -> loadNotifications());
 
         loadNotifications();
     }
@@ -51,10 +52,11 @@ public class NotificationsActivity extends AppCompatActivity {
         if (uid == null) return;
 
         binding.progressBar.setVisibility(View.VISIBLE);
+        binding.layoutEmpty.setVisibility(View.GONE);
+        binding.layoutError.setVisibility(View.GONE);
 
         FirestoreHelper.getInstance().notificationsCol()
                 .whereEqualTo("userId", uid)
-                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(50)
                 .get()
                 .addOnSuccessListener(query -> {
@@ -64,14 +66,22 @@ public class NotificationsActivity extends AppCompatActivity {
                         Notification notif = doc.toObject(Notification.class);
                         if (notif != null) notifications.add(notif);
                     }
+                    notifications.sort((a, b) -> {
+                        if (a.createdAt == null && b.createdAt == null) return 0;
+                        if (a.createdAt == null) return 1;
+                        if (b.createdAt == null) return -1;
+                        return b.createdAt.compareTo(a.createdAt);
+                    });
                     adapter.setNotifications(notifications);
                     boolean isEmpty = notifications.isEmpty();
-                    binding.tvEmpty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+                    binding.layoutEmpty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
                     binding.rvNotifications.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
                 })
                 .addOnFailureListener(e -> {
                     binding.progressBar.setVisibility(View.GONE);
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    binding.rvNotifications.setVisibility(View.GONE);
+                    binding.layoutEmpty.setVisibility(View.GONE);
+                    binding.layoutError.setVisibility(View.VISIBLE);
                 });
     }
 

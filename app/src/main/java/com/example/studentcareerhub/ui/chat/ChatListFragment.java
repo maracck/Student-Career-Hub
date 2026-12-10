@@ -45,6 +45,12 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
         adapter = new ConversationAdapter(this);
         binding.rvConversations.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvConversations.setAdapter(adapter);
+        binding.swipeRefresh.setOnRefreshListener(() -> {
+            if (listenerRegistration != null) {
+                listenerRegistration.remove();
+            }
+            listenToConversations();
+        });
 
         listenToConversations();
     }
@@ -61,6 +67,7 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
                 .addSnapshotListener((snapshots, e) -> {
                     if (binding == null || !isAdded()) return;
                     binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
 
                     if (e != null || snapshots == null) {
                         Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();

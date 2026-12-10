@@ -76,7 +76,7 @@
                 android:id="@+id/tvPostedDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_placeholder"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -103,6 +103,16 @@
                 android:layout_marginStart="8dp"
                 android:text="@string/close"
                 android:textColor="@color/error" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReopenJob"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Reopen"
+                android:textColor="@color/secondary_dark"
+                android:visibility="gone" />
         </LinearLayout>
 
     </LinearLayout>

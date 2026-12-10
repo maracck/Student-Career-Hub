@@ -17,6 +17,17 @@ public final class ProfileCompletionUtil {
         return true;
     }
 
+    public static int getCompletionPercentage(Student student) {
+        if (student == null) return 0;
+        int score = 0;
+        if (student.course != null && !student.course.trim().isEmpty()) score += 20;
+        if (student.yearLevel != null && !student.yearLevel.trim().isEmpty()) score += 20;
+        if (student.skills != null && !student.skills.isEmpty()) score += 20;
+        if (student.scheduleAvailable != null && !student.scheduleAvailable.isEmpty()) score += 20;
+        if (student.resumeUrl != null && !student.resumeUrl.trim().isEmpty()) score += 20;
+        return score;
+    }
+
     public static String getMissingFieldsMessage(Student student) {
         if (student == null) return "Please complete your profile to apply for jobs.";
         StringBuilder sb = new StringBuilder("Please fill in: ");

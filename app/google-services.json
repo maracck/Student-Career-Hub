@@ -12,7 +12,12 @@
           "package_name": "com.example.studentcareerhub"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "12904127955-kp5n5mpersn375r1763ei8cjs3s1ai6a.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCVXjVl-XqayFJA_xFivCVfacjZqwD3obs"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "12904127955-kp5n5mpersn375r1763ei8cjs3s1ai6a.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -3,6 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:background="@color/background"
     android:orientation="vertical">
 
@@ -64,7 +65,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:hint="@string/job_title">
+                        android:hint="Job Title *">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etJobTitle"
@@ -80,7 +81,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:hint="@string/category">
+                        android:hint="Category *">
 
                         <AutoCompleteTextView
                             android:id="@+id/actvCategory"
@@ -95,7 +96,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:hint="@string/salary_per_day">
+                        android:hint="Salary per day (₱) *"
+                        app:helperText="Per day, in pesos (enter 0 for Unpaid, max ₱50,000)">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etSalary"
@@ -110,7 +112,9 @@
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="@string/job_description">
+                        android:hint="Job Description *"
+                        app:counterEnabled="true"
+                        app:counterMaxLength="1000">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etDescription"
@@ -118,6 +122,7 @@
                             android:layout_height="wrap_content"
                             android:gravity="top|start"
                             android:inputType="textMultiLine|textCapSentences"
+                            android:maxLength="1000"
                             android:minLines="4" />
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
@@ -144,7 +149,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="4dp"
-                        android:text="@string/schedule"
+                        android:text="Schedule *"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -153,7 +158,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:text="Select one or more schedule slots"
+                        android:text="Select one or more schedule slots (Flexible clears specific slots)"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -187,7 +192,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:text="@string/location"
+                        android:text="Location *"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -198,7 +203,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:hint="@string/address">
+                        android:hint="Address *">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etLocation"
@@ -217,21 +222,34 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <ProgressBar
-                android:id="@+id/progressBar"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="12dp"
-                android:visibility="gone" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSubmitJob"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginBottom="24dp"
-                android:text="@string/post_job" />
-
         </LinearLayout>
     </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/border" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSubmitJob"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="@string/post_job" />
+    </LinearLayout>
+
 </LinearLayout>

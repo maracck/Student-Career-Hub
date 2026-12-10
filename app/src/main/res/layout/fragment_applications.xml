@@ -61,6 +61,13 @@
                 android:layout_height="wrap_content"
                 android:text="@string/hired" />
 
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipRejected"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/rejected" />
+
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
 
@@ -75,10 +82,15 @@
         android:layout_marginBottom="32dp"
         android:layout_weight="0" />
 
-    <FrameLayout
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefresh"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvApplications"
@@ -100,5 +112,6 @@
             android:visibility="gone" />
 
     </FrameLayout>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
 </LinearLayout>

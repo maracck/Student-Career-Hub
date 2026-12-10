@@ -19,6 +19,7 @@ import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentApplicationsBinding;
 import com.example.studentcareerhub.ui.adapter.ApplicationAdapter;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
         adapter = new ApplicationAdapter(this);
         binding.rvApplications.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvApplications.setAdapter(adapter);
+        binding.swipeRefresh.setOnRefreshListener(this::loadApplications);
 
         setupFilterChips();
     }
@@ -61,6 +63,7 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
         binding.chipPending.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_PENDING; applyFilter(); });
         binding.chipInterview.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_ACCEPTED; applyFilter(); });
         binding.chipHired.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_HIRED; applyFilter(); });
+        binding.chipRejected.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_REJECTED; applyFilter(); });
     }
 
     private void loadApplications() {
@@ -76,6 +79,7 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null || !isAdded()) return;
                     binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
                     allApplications.clear();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Application app = doc.toObject(Application.class);
@@ -90,20 +94,49 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                         if (b.appliedAt == null) return -1;
                         return b.appliedAt.compareTo(a.appliedAt);
                     });
+                    updateChipCounts();
                     applyFilter();
                 })
                 .addOnFailureListener(e -> {
                     if (binding == null || !isAdded()) return;
                     binding.progressBar.setVisibility(View.GONE);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    binding.swipeRefresh.setRefreshing(false);
+                    Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_LONG)
+                            .setAction("Retry", v -> loadApplications())
+                            .show();
                 });
+    }
+
+    private void updateChipCounts() {
+        if (binding == null) return;
+        int total = allApplications.size();
+        int pending = 0, interview = 0, hired = 0, rejected = 0;
+        for (Application app : allApplications) {
+            if (AppConstants.STATUS_PENDING.equals(app.status) || AppConstants.STATUS_VIEWED.equals(app.status)) {
+                pending++;
+            } else if (AppConstants.STATUS_ACCEPTED.equals(app.status)) {
+                interview++;
+            } else if (AppConstants.STATUS_HIRED.equals(app.status)) {
+                hired++;
+            } else if (AppConstants.STATUS_REJECTED.equals(app.status)) {
+                rejected++;
+            }
+        }
+        binding.chipAll.setText("All (" + total + ")");
+        binding.chipPending.setText("Pending (" + pending + ")");
+        binding.chipInterview.setText("Interview (" + interview + ")");
+        binding.chipHired.setText("Hired (" + hired + ")");
+        binding.chipRejected.setText("Rejected (" + rejected + ")");
     }
 
     private void applyFilter() {
         if (binding == null) return;
         List<Application> filtered = new ArrayList<>();
         for (Application app : allApplications) {
-            if ("ALL".equals(currentFilter) || currentFilter.equals(app.status)) {
+            boolean matches = "ALL".equals(currentFilter)
+                    || currentFilter.equals(app.status)
+                    || (AppConstants.STATUS_PENDING.equals(currentFilter) && AppConstants.STATUS_VIEWED.equals(app.status));
+            if (matches) {
                 filtered.add(app);
             }
         }
@@ -133,14 +166,15 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                 .document(application.applicationId)
                 .delete()
                 .addOnSuccessListener(unused -> {
-                    if (!isAdded()) return;
-                    Toast.makeText(requireContext(), R.string.application_withdrawn, Toast.LENGTH_SHORT).show();
+                    if (!isAdded() || binding == null) return;
+                    Snackbar.make(binding.getRoot(), R.string.application_withdrawn, Snackbar.LENGTH_SHORT).show();
                     allApplications.remove(application);
+                    updateChipCounts();
                     applyFilter();
                 })
                 .addOnFailureListener(e -> {
-                    if (!isAdded()) return;
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    if (!isAdded() || binding == null) return;
+                    Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_SHORT).show();
                 });
     }
 

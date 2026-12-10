@@ -132,7 +132,7 @@
     <!-- Notifications -->
     <string name="notifications_title">Notifications</string>
     <string name="no_notifications">No notifications yet</string>
-    <string name="mark_all_read">Mark all read</string>
+    <string name="mark_all_read">Mark all as read</string>
     <string name="new_application">New Application</string>
     <string name="application_status_changed">Application Status Updated</string>
     <string name="new_message">New Message</string>

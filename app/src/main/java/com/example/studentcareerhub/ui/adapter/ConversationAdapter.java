@@ -1,19 +1,25 @@
 package com.example.studentcareerhub.ui.adapter;
 
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.model.Conversation;
+import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.util.DateUtil;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapter.ViewHolder> {
 
@@ -24,6 +30,7 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
     private List<Conversation> conversations = new ArrayList<>();
     private String currentUid;
     private final OnConversationClickListener listener;
+    private static final Map<String, String> avatarCache = new HashMap<>();
 
     public ConversationAdapter(OnConversationClickListener listener) {
         this.listener = listener;
@@ -54,6 +61,7 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
+        ImageView ivAvatar;
         TextView tvOtherPartyName;
         TextView tvJobTitle;
         TextView tvLastMessage;
@@ -61,6 +69,7 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
+            ivAvatar = itemView.findViewById(R.id.ivAvatar);
             tvOtherPartyName = itemView.findViewById(R.id.tvOtherPartyName);
             tvJobTitle = itemView.findViewById(R.id.tvJobTitle);
             tvLastMessage = itemView.findViewById(R.id.tvLastMessage);
@@ -75,6 +84,40 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
                     ? conv.lastMessage : "No messages yet");
             tvTimestamp.setText(conv.lastTimestamp != null
                     ? DateUtil.getRelativeTime(conv.lastTimestamp) : "");
+
+            String otherUid = null;
+            if (conv.participants != null) {
+                for (String p : conv.participants) {
+                    if (uid == null || !uid.equals(p)) {
+                        otherUid = p;
+                        break;
+                    }
+                }
+            }
+            if (ivAvatar != null) {
+                ivAvatar.setImageResource(R.drawable.ic_person);
+                if (otherUid != null) {
+                    String cached = avatarCache.get(otherUid);
+                    if (cached != null) {
+                        if (!cached.isEmpty()) {
+                            Glide.with(itemView.getContext()).load(cached).circleCrop()
+                                    .placeholder(R.drawable.ic_person).into(ivAvatar);
+                        }
+                    } else {
+                        String targetUid = otherUid;
+                        FirestoreHelper.getInstance().userDoc(targetUid).get()
+                                .addOnSuccessListener(doc -> {
+                                    String photo = doc.getString("photoUrl");
+                                    String val = !TextUtils.isEmpty(photo) ? photo : "";
+                                    avatarCache.put(targetUid, val);
+                                    if (!val.isEmpty()) {
+                                        Glide.with(itemView.getContext()).load(val).circleCrop()
+                                                .placeholder(R.drawable.ic_person).into(ivAvatar);
+                                    }
+                                });
+                    }
+                }
+            }
 
             itemView.setOnClickListener(v -> {
                 if (listener != null) listener.onConversationClick(conv);

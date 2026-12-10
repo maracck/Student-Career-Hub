@@ -47,7 +47,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="@color/text_placeholder"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
         <!-- Interview date (ACCEPTED only) -->
@@ -74,18 +74,26 @@
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
                 android:text="Profile"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAccept"
-                style="@style/Widget.Material3.Button.TonalButton"
+                android:id="@+id/btnMessage"
+                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="Accept"
-                android:textSize="12sp"
-                app:backgroundTint="@color/secondary" />
+                android:layout_marginStart="2dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="Message"
+                android:textSize="12sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReject"
@@ -94,19 +102,31 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:text="Reject"
+                android:textColor="@color/error"
                 android:textSize="12sp"
-                app:strokeColor="@color/error"
-                android:textColor="@color/error" />
+                app:strokeColor="@color/error" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAccept"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Accept"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                app:backgroundTint="@color/secondary_dark" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnHire"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:text="Hire"
+                android:textColor="@color/white"
                 android:textSize="12sp"
-                app:backgroundTint="#F59E0B" />
+                app:backgroundTint="#D97706" />
 
         </LinearLayout>
 

@@ -30,6 +30,7 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
         void onJobClick(Job job);
         void onEditClick(Job job);
         void onCloseClick(Job job);
+        void onReopenClick(Job job);
     }
 
     private List<Job> jobs = new ArrayList<>();
@@ -84,6 +85,7 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
         TextView tvApplicantCount;
         MaterialButton btnEditJob;
         MaterialButton btnCloseJob;
+        MaterialButton btnReopenJob;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -94,6 +96,7 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
             tvApplicantCount = itemView.findViewById(R.id.tvApplicantCount);
             btnEditJob = itemView.findViewById(R.id.btnEditJob);
             btnCloseJob = itemView.findViewById(R.id.btnCloseJob);
+            btnReopenJob = itemView.findViewById(R.id.btnReopenJob);
         }
 
         void bind(Job job, int applicantCount, OnEmployerJobListener listener) {
@@ -107,7 +110,7 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
             chipJobStatus.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.white));
 
             NumberFormat nf = NumberFormat.getInstance(new Locale("en", "PH"));
-            tvSalary.setText("₱" + nf.format(job.salary) + "/day");
+            tvSalary.setText(job.salary <= 0 ? "Unpaid" : "₱" + nf.format(job.salary) + "/day");
 
             tvPostedDate.setText(job.createdAt != null ? DateUtil.getRelativeTime(job.createdAt) : "");
 
@@ -116,6 +119,7 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
                     : applicantCount + " applicants");
 
             btnCloseJob.setVisibility(isClosed ? View.GONE : View.VISIBLE);
+            btnReopenJob.setVisibility(isClosed ? View.VISIBLE : View.GONE);
 
             itemView.setOnClickListener(v -> {
                 if (listener != null) listener.onJobClick(job);
@@ -125,6 +129,9 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
             });
             btnCloseJob.setOnClickListener(v -> {
                 if (listener != null) listener.onCloseClick(job);
+            });
+            btnReopenJob.setOnClickListener(v -> {
+                if (listener != null) listener.onReopenClick(job);
             });
         }
     }

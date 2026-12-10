@@ -96,14 +96,7 @@ public class EditJobActivity extends AppCompatActivity {
     }
 
     private void setupScheduleChips() {
-        binding.cgScheduleTags.removeAllViews();
-        for (String tag : AppConstants.SCHEDULE_TAGS) {
-            Chip chip = new Chip(this);
-            chip.setText(tag);
-            chip.setCheckable(true);
-            chip.setCheckedIconVisible(true);
-            binding.cgScheduleTags.addView(chip);
-        }
+        CreateJobActivity.setupScheduleChips(this, binding.cgScheduleTags);
     }
 
     private void setupListeners() {
@@ -146,7 +139,7 @@ public class EditJobActivity extends AppCompatActivity {
         if (job.category != null) {
             binding.actvCategory.setText(job.category, false);
         }
-        if (job.salary > 0) {
+        if (job.salary >= 0) {
             if (job.salary == Math.floor(job.salary)) {
                 binding.etSalary.setText(String.format(Locale.US, "%.0f", job.salary));
             } else {
@@ -196,21 +189,10 @@ public class EditJobActivity extends AppCompatActivity {
             valid = false;
         }
 
-        double salary = 0;
-        if (salaryStr.isEmpty()) {
-            binding.tilSalary.setError("Salary is required");
+        Double parsedSalary = CreateJobActivity.validateSalary(binding.tilSalary, salaryStr);
+        double salary = parsedSalary != null ? parsedSalary : 0;
+        if (parsedSalary == null) {
             valid = false;
-        } else {
-            try {
-                salary = Double.parseDouble(salaryStr);
-                if (salary <= 0) {
-                    binding.tilSalary.setError("Salary must be greater than 0");
-                    valid = false;
-                }
-            } catch (NumberFormatException e) {
-                binding.tilSalary.setError("Enter a valid number");
-                valid = false;
-            }
         }
 
         if (description.isEmpty()) {

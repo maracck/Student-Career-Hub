@@ -93,13 +93,72 @@ public class CreateJobActivity extends AppCompatActivity {
     }
 
     private void setupScheduleChips() {
-        binding.cgScheduleTags.removeAllViews();
+        setupScheduleChips(this, binding.cgScheduleTags);
+    }
+
+    static void setupScheduleChips(android.content.Context context, com.google.android.material.chip.ChipGroup chipGroup) {
+        chipGroup.removeAllViews();
         for (String tag : AppConstants.SCHEDULE_TAGS) {
-            Chip chip = new Chip(this);
+            Chip chip = new Chip(context);
             chip.setText(tag);
             chip.setCheckable(true);
             chip.setCheckedIconVisible(true);
-            binding.cgScheduleTags.addView(chip);
+            chip.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (!isChecked) return;
+                handleScheduleOverlap(chipGroup, tag);
+            });
+            chipGroup.addView(chip);
+        }
+    }
+
+    private static void handleScheduleOverlap(com.google.android.material.chip.ChipGroup chipGroup, String selectedTag) {
+        boolean isWeekdayFlex = "Weekdays (Flexible)".equals(selectedTag);
+        boolean isWeekendFlex = "Weekends (Flexible)".equals(selectedTag);
+        boolean isSpecificWeekday = selectedTag.startsWith("MWF ") || selectedTag.startsWith("TTh ");
+        boolean isSpecificWeekend = "Saturday".equals(selectedTag) || "Sunday".equals(selectedTag);
+
+        for (int i = 0; i < chipGroup.getChildCount(); i++) {
+            View child = chipGroup.getChildAt(i);
+            if (!(child instanceof Chip)) continue;
+            Chip other = (Chip) child;
+            String otherTag = other.getText().toString();
+            if (otherTag.equals(selectedTag) || !other.isChecked()) continue;
+
+            if (isWeekdayFlex && (otherTag.startsWith("MWF ") || otherTag.startsWith("TTh "))) {
+                other.setChecked(false);
+            } else if (isSpecificWeekday && "Weekdays (Flexible)".equals(otherTag)) {
+                other.setChecked(false);
+            } else if (isWeekendFlex && ("Saturday".equals(otherTag) || "Sunday".equals(otherTag))) {
+                other.setChecked(false);
+            } else if (isSpecificWeekend && "Weekends (Flexible)".equals(otherTag)) {
+                other.setChecked(false);
+            }
+        }
+    }
+
+    static Double validateSalary(com.google.android.material.textfield.TextInputLayout tilSalary, String salaryStr) {
+        if (salaryStr.isEmpty()) {
+            tilSalary.setError("Salary is required (enter 0 for Unpaid)");
+            return null;
+        }
+        try {
+            double salary = Double.parseDouble(salaryStr);
+            if (salary < 0) {
+                tilSalary.setError("Salary cannot be negative");
+                return null;
+            }
+            if (salary > 0 && salary < 100) {
+                tilSalary.setError("Minimum paid rate is ₱100/day (or enter 0 for Unpaid)");
+                return null;
+            }
+            if (salary > 50000) {
+                tilSalary.setError("Maximum salary is ₱50,000/day");
+                return null;
+            }
+            return salary;
+        } catch (NumberFormatException e) {
+            tilSalary.setError("Enter a valid number");
+            return null;
         }
     }
 
@@ -148,21 +207,10 @@ public class CreateJobActivity extends AppCompatActivity {
             valid = false;
         }
 
-        double salary = 0;
-        if (salaryStr.isEmpty()) {
-            binding.tilSalary.setError("Salary is required");
+        Double parsedSalary = validateSalary(binding.tilSalary, salaryStr);
+        double salary = parsedSalary != null ? parsedSalary : 0;
+        if (parsedSalary == null) {
             valid = false;
-        } else {
-            try {
-                salary = Double.parseDouble(salaryStr);
-                if (salary <= 0) {
-                    binding.tilSalary.setError("Salary must be greater than 0");
-                    valid = false;
-                }
-            } catch (NumberFormatException e) {
-                binding.tilSalary.setError("Enter a valid number");
-                valid = false;
-            }
         }
 
         if (description.isEmpty()) {

@@ -1,11 +1,9 @@
 package com.example.studentcareerhub.data.model;
 
-import com.google.firebase.firestore.DocumentId;
 import com.google.firebase.firestore.ServerTimestamp;
 import java.util.Date;
 
 public class User {
-    @DocumentId
     public String uid;
     public String name;
     public String email;

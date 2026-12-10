@@ -37,18 +37,19 @@
 
             <ImageButton
                 android:id="@+id/btnSave"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:padding="12dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/save_job"
-                android:src="@android:drawable/btn_star_big_off" />
+                android:src="@drawable/ic_star_outline" />
         </LinearLayout>
 
         <!-- Employer Row: Name + Verified Badge -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -70,17 +71,37 @@
                 app:tint="@color/verified" />
         </LinearLayout>
 
-        <!-- Salary -->
-        <TextView
-            android:id="@+id/tvSalary"
-            android:layout_width="wrap_content"
+        <!-- Salary + Category -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="@color/secondary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <!-- Category & Schedule Chips -->
+            <TextView
+                android:id="@+id/tvSalary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/secondary_dark"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCategory"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:background="@color/primary_light"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:textColor="@color/primary_dark"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Schedule Chips -->
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chipGroupTags"
             android:layout_width="match_parent"
@@ -89,7 +110,7 @@
             app:chipSpacingHorizontal="6dp"
             app:chipSpacingVertical="4dp" />
 
-        <!-- Bottom Row: Location + Posted Date -->
+        <!-- Location -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -102,7 +123,7 @@
                 android:layout_height="14dp"
                 android:contentDescription="@string/location"
                 android:src="@android:drawable/ic_dialog_map"
-                app:tint="@color/text_placeholder" />
+                app:tint="@color/text_secondary" />
 
             <TextView
                 android:id="@+id/tvLocation"
@@ -112,15 +133,17 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_placeholder"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/tvPostedDate"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text_placeholder"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <!-- Posted Date on its own line -->
+        <TextView
+            android:id="@+id/tvPostedDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

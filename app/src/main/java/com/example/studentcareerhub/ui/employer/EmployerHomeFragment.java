@@ -50,6 +50,7 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
         adapter = new EmployerJobAdapter(this);
         binding.rvEmployerJobs.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvEmployerJobs.setAdapter(adapter);
+        binding.swipeRefresh.setOnRefreshListener(this::loadDashboardData);
 
         binding.fabCreateJob.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), CreateJobActivity.class)));
@@ -143,6 +144,7 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
         pendingQueries = Math.max(0, pendingQueries - 1);
         if (pendingQueries == 0 && binding != null) {
             binding.progressBar.setVisibility(View.GONE);
+            binding.swipeRefresh.setRefreshing(false);
         }
     }
 
@@ -167,21 +169,34 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
     @Override
     public void onCloseClick(Job job) {
         if (job == null || job.jobId == null || !isAdded()) return;
-        new MaterialAlertDialogBuilder(requireContext())
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.close_job)
                 .setMessage(R.string.close_job_confirm)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.confirm, (dialog, which) -> closeJob(job))
+                .setPositiveButton(R.string.close, (d, which) -> updateJobStatus(job, AppConstants.JOB_CLOSED, R.string.job_closed))
+                .show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.error));
+    }
+
+    @Override
+    public void onReopenClick(Job job) {
+        if (job == null || job.jobId == null || !isAdded()) return;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Reopen Job")
+                .setMessage("Reopen \"" + (job.title != null ? job.title : "this job") + "\" so students can apply again?")
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton("Reopen", (d, which) -> updateJobStatus(job, AppConstants.JOB_ACTIVE, R.string.job_updated))
                 .show();
     }
 
-    private void closeJob(Job job) {
+    private void updateJobStatus(Job job, String status, int messageResId) {
         if (job.jobId == null) return;
         FirestoreHelper.getInstance().jobDoc(job.jobId)
-                .update("status", AppConstants.JOB_CLOSED)
+                .update("status", status)
                 .addOnSuccessListener(unused -> {
                     if (!isAdded()) return;
-                    Toast.makeText(requireContext(), R.string.job_closed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(requireContext(), messageResId, Toast.LENGTH_SHORT).show();
                     loadDashboardData();
                 })
                 .addOnFailureListener(e -> {

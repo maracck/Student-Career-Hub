@@ -26,6 +26,7 @@ public class ApplicantAdapter extends RecyclerView.Adapter<ApplicantAdapter.View
 
     public interface OnApplicantActionListener {
         void onViewProfile(Application application);
+        void onMessage(Application application);
         void onAccept(Application application);
         void onReject(Application application);
         void onHire(Application application);
@@ -77,6 +78,7 @@ public class ApplicantAdapter extends RecyclerView.Adapter<ApplicantAdapter.View
         TextView tvAppliedDate;
         TextView tvInterviewDate;
         MaterialButton btnViewProfile;
+        MaterialButton btnMessage;
         MaterialButton btnAccept;
         MaterialButton btnReject;
         MaterialButton btnHire;
@@ -88,6 +90,7 @@ public class ApplicantAdapter extends RecyclerView.Adapter<ApplicantAdapter.View
             tvAppliedDate = itemView.findViewById(R.id.tvAppliedDate);
             tvInterviewDate = itemView.findViewById(R.id.tvInterviewDate);
             btnViewProfile = itemView.findViewById(R.id.btnViewProfile);
+            btnMessage = itemView.findViewById(R.id.btnMessage);
             btnAccept = itemView.findViewById(R.id.btnAccept);
             btnReject = itemView.findViewById(R.id.btnReject);
             btnHire = itemView.findViewById(R.id.btnHire);
@@ -132,6 +135,7 @@ public class ApplicantAdapter extends RecyclerView.Adapter<ApplicantAdapter.View
             btnHire.setVisibility(AppConstants.STATUS_ACCEPTED.equals(status) ? View.VISIBLE : View.GONE);
 
             btnViewProfile.setOnClickListener(v -> { if (listener != null) listener.onViewProfile(app); });
+            btnMessage.setOnClickListener(v -> { if (listener != null) listener.onMessage(app); });
             btnAccept.setOnClickListener(v -> { if (listener != null) listener.onAccept(app); });
             btnReject.setOnClickListener(v -> { if (listener != null) listener.onReject(app); });
             btnHire.setOnClickListener(v -> { if (listener != null) listener.onHire(app); });

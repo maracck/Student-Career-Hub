@@ -60,7 +60,9 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
 
         binding.toolbar.setNavigationOnClickListener(v -> finish());
         if (jobTitle != null && !jobTitle.isEmpty()) {
-            binding.tvJobTitle.setText(jobTitle);
+            binding.tvJobTitle.setText("Applicants for " + jobTitle);
+        } else {
+            binding.tvJobTitle.setText("Applicants");
         }
 
         adapter = new ApplicantAdapter(this);
@@ -80,15 +82,10 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 .addOnSuccessListener(querySnapshot -> {
                     binding.progressBar.setVisibility(View.GONE);
                     applicants.clear();
-                    int pending = 0, accepted = 0, hired = 0;
-
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Application app = doc.toObject(Application.class);
                         if (app != null) {
                             applicants.add(app);
-                            if (AppConstants.STATUS_PENDING.equals(app.status)) pending++;
-                            else if (AppConstants.STATUS_ACCEPTED.equals(app.status)) accepted++;
-                            else if (AppConstants.STATUS_HIRED.equals(app.status)) hired++;
                         }
                     }
 
@@ -99,11 +96,10 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                         return Integer.compare(rankA, rankB);
                     });
 
-                    binding.tvStatPending.setText(String.valueOf(pending));
-                    binding.tvStatAccepted.setText(String.valueOf(accepted));
-                    binding.tvStatHired.setText(String.valueOf(hired));
+                    updateCounters();
 
                     adapter.setApplicants(applicants);
+                    updateCounters();
                     binding.tvEmpty.setVisibility(applicants.isEmpty() ? View.VISIBLE : View.GONE);
                     binding.rvApplicants.setVisibility(applicants.isEmpty() ? View.GONE : View.VISIBLE);
 
@@ -130,6 +126,22 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                 });
     }
 
+    private void updateCounters() {
+        int pending = 0, accepted = 0, hired = 0;
+        for (Application app : applicants) {
+            if (AppConstants.STATUS_PENDING.equals(app.status) || AppConstants.STATUS_VIEWED.equals(app.status)) {
+                pending++;
+            } else if (AppConstants.STATUS_ACCEPTED.equals(app.status)) {
+                accepted++;
+            } else if (AppConstants.STATUS_HIRED.equals(app.status)) {
+                hired++;
+            }
+        }
+        binding.tvStatPending.setText(String.valueOf(pending));
+        binding.tvStatAccepted.setText(String.valueOf(accepted));
+        binding.tvStatHired.setText(String.valueOf(hired));
+    }
+
     private int statusRank(String status) {
         if (AppConstants.STATUS_PENDING.equals(status)) return 0;
         if (AppConstants.STATUS_VIEWED.equals(status)) return 1;
@@ -143,7 +155,54 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
         if (application == null || application.studentId == null) return;
         Intent intent = new Intent(this, StudentProfileViewActivity.class);
         intent.putExtra(StudentProfileViewActivity.EXTRA_STUDENT_ID, application.studentId);
+        intent.putExtra(StudentProfileViewActivity.EXTRA_JOB_ID, application.jobId);
+        intent.putExtra(StudentProfileViewActivity.EXTRA_JOB_TITLE,
+                application.jobTitle != null ? application.jobTitle : jobTitle);
+        intent.putExtra(StudentProfileViewActivity.EXTRA_EMPLOYER_NAME, application.employerName);
         startActivity(intent);
+    }
+
+    @Override
+    public void onMessage(Application application) {
+        if (application == null || application.studentId == null || application.employerId == null || application.jobId == null) {
+            return;
+        }
+        String sName = studentNames.getOrDefault(application.studentId, "Student");
+        String jTitle = application.jobTitle != null ? application.jobTitle : jobTitle;
+
+        ConversationHelper.OnConversationReadyCallback callback = new ConversationHelper.OnConversationReadyCallback() {
+            @Override
+            public void onReady(String conversationId) {
+                Intent intent = new Intent(ApplicantsActivity.this, com.example.studentcareerhub.ui.chat.ChatActivity.class);
+                intent.putExtra(com.example.studentcareerhub.ui.chat.ChatActivity.EXTRA_CONVERSATION_ID, conversationId);
+                String title = (jTitle != null && !jTitle.isEmpty()) ? sName + " · " + jTitle : sName;
+                intent.putExtra(com.example.studentcareerhub.ui.chat.ChatActivity.EXTRA_CHAT_TITLE, title);
+                startActivity(intent);
+            }
+
+            @Override
+            public void onError(Exception e) {
+                Toast.makeText(ApplicantsActivity.this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+            }
+        };
+
+        if (application.employerName != null && !application.employerName.trim().isEmpty()) {
+            ConversationHelper.getOrCreateConversation(
+                    application.studentId, sName,
+                    application.employerId, application.employerName.trim(),
+                    application.jobId, jTitle, callback);
+        } else {
+            FirestoreHelper.getInstance().employerDoc(application.employerId).get()
+                    .addOnSuccessListener(empDoc -> {
+                        String bName = empDoc.getString("businessName");
+                        String resolvedName = (bName != null && !bName.trim().isEmpty()) ? bName.trim() : "Employer";
+                        ConversationHelper.getOrCreateConversation(
+                                application.studentId, sName,
+                                application.employerId, resolvedName,
+                                application.jobId, jTitle, callback);
+                    })
+                    .addOnFailureListener(e -> Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show());
+        }
     }
 
     @Override
@@ -166,15 +225,26 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
     @Override
     public void onReject(Application application) {
         if (application == null || application.applicationId == null) return;
-        new MaterialAlertDialogBuilder(this)
+        android.widget.EditText etReason = new android.widget.EditText(this);
+        etReason.setHint("Optional reason (e.g., Schedule mismatch)");
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        container.setPadding(pad, pad / 2, pad, 0);
+        container.addView(etReason);
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("Reject Applicant")
                 .setMessage("Are you sure you want to reject this applicant?")
+                .setView(container)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.confirm, (d, w) -> {
-                    updateStatus(application, AppConstants.STATUS_REJECTED, null);
+                .setPositiveButton("Reject", (d, w) -> {
+                    String reason = etReason.getText() != null ? etReason.getText().toString().trim() : "";
+                    updateStatus(application, AppConstants.STATUS_REJECTED, null, reason);
                     Toast.makeText(this, "Applicant rejected.", Toast.LENGTH_SHORT).show();
                 })
                 .show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.error));
     }
 
     @Override
@@ -192,6 +262,10 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
     }
 
     private void updateStatus(Application application, String newStatus, Date interviewDate) {
+        updateStatus(application, newStatus, interviewDate, null);
+    }
+
+    private void updateStatus(Application application, String newStatus, Date interviewDate, String rejectReason) {
         if (application.applicationId == null) return;
 
         java.util.Map<String, Object> updates = new java.util.HashMap<>();
@@ -215,21 +289,37 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                         }
                     }
                     adapter.setApplicants(applicants);
+                    updateCounters();
 
                     // Auto-create conversation on VIEWED or ACCEPTED
                     if ((AppConstants.STATUS_VIEWED.equals(newStatus) || AppConstants.STATUS_ACCEPTED.equals(newStatus))
                             && application.studentId != null && application.employerId != null && application.jobId != null) {
                         String sName = studentNames.getOrDefault(application.studentId, "Student");
-                        String eName = application.employerName != null ? application.employerName : "Employer";
                         String jTitle = application.jobTitle != null ? application.jobTitle : jobTitle;
-                        ConversationHelper.getOrCreateConversation(
-                                application.studentId, sName,
-                                application.employerId, eName,
-                                application.jobId, jTitle,
-                                new ConversationHelper.OnConversationReadyCallback() {
-                                    @Override public void onReady(String conversationId) {}
-                                    @Override public void onError(Exception e) {}
-                                });
+                        if (application.employerName != null && !application.employerName.trim().isEmpty()) {
+                            ConversationHelper.getOrCreateConversation(
+                                    application.studentId, sName,
+                                    application.employerId, application.employerName.trim(),
+                                    application.jobId, jTitle,
+                                    new ConversationHelper.OnConversationReadyCallback() {
+                                        @Override public void onReady(String conversationId) {}
+                                        @Override public void onError(Exception e) {}
+                                    });
+                        } else {
+                            FirestoreHelper.getInstance().employerDoc(application.employerId).get()
+                                    .addOnSuccessListener(empDoc -> {
+                                        String bName = empDoc.getString("businessName");
+                                        String resolvedName = (bName != null && !bName.trim().isEmpty()) ? bName.trim() : "Employer";
+                                        ConversationHelper.getOrCreateConversation(
+                                                application.studentId, sName,
+                                                application.employerId, resolvedName,
+                                                application.jobId, jTitle,
+                                                new ConversationHelper.OnConversationReadyCallback() {
+                                                    @Override public void onReady(String conversationId) {}
+                                                    @Override public void onError(Exception e) {}
+                                                });
+                                    });
+                        }
                     }
 
                     // Write in-app notification for student on key status changes
@@ -242,7 +332,11 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
                         notif.put("type", "STATUS_CHANGE");
                         notif.put("title", "Application " + newStatus);
                         String jTitle = application.jobTitle != null ? application.jobTitle : "your application";
-                        notif.put("body", "Your application for " + jTitle + " is now " + newStatus + ".");
+                        String body = "Your application for " + jTitle + " is now " + newStatus + ".";
+                        if (AppConstants.STATUS_REJECTED.equals(newStatus) && rejectReason != null && !rejectReason.isEmpty()) {
+                            body += " Reason: " + rejectReason;
+                        }
+                        notif.put("body", body);
                         notif.put("read", false);
                         notif.put("createdAt", new Date());
                         FirestoreHelper.getInstance().notificationsCol().add(notif);

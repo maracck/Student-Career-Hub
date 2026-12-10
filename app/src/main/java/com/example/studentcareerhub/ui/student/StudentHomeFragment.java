@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.local.AppDatabase;
 import com.example.studentcareerhub.data.local.JobDao;
@@ -53,6 +54,10 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
         dbExecutor = Executors.newSingleThreadExecutor();
 
         setupRecyclerView();
+        binding.swipeRefresh.setOnRefreshListener(() -> {
+            loadApplicationStats();
+            loadRecentJobs();
+        });
         observeSavedJobs();
         loadUserGreeting();
         loadApplicationStats();
@@ -139,6 +144,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                 .addOnSuccessListener(querySnapshot -> {
                     if (!isAdded() || binding == null) return;
                     binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
                     recentJobs.clear();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Job job = doc.toObject(Job.class);
@@ -155,10 +161,15 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
                     binding.progressBar.setVisibility(View.GONE);
+                    binding.swipeRefresh.setRefreshing(false);
                     if (recentJobs.isEmpty()) {
                         binding.tvEmptyRecentJobs.setVisibility(View.VISIBLE);
                         binding.rvRecentJobs.setVisibility(View.GONE);
                     }
+                    com.google.android.material.snackbar.Snackbar.make(binding.getRoot(), R.string.error_generic,
+                                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            .setAction("Retry", v -> loadRecentJobs())
+                            .show();
                 });
     }
 

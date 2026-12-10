@@ -37,6 +37,8 @@ public class EmployerProfileFragment extends Fragment {
     private FragmentEmployerProfileBinding binding;
     private FirestoreHelper firestoreHelper;
     private String currentUid;
+    private boolean isPopulating = false;
+    private boolean businessEditing = false;
 
     private final ActivityResultLauncher<String> logoPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -73,6 +75,7 @@ public class EmployerProfileFragment extends Fragment {
         }
 
         setupListeners();
+        applyBusinessEditState();
         loadProfileData();
     }
 
@@ -82,9 +85,38 @@ public class EmployerProfileFragment extends Fragment {
         binding.btnUploadPermit.setOnClickListener(v ->
                 permitPickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
 
+        binding.btnEditBusiness.setOnClickListener(v -> {
+            businessEditing = !businessEditing;
+            applyBusinessEditState();
+        });
+
+        android.text.TextWatcher dirtyWatcher = new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (!isPopulating && binding != null) {
+                    binding.layoutSaveBar.setVisibility(View.VISIBLE);
+                }
+            }
+        };
+        binding.etBusinessName.addTextChangedListener(dirtyWatcher);
+        binding.etAddress.addTextChangedListener(dirtyWatcher);
+        binding.etContactNumber.addTextChangedListener(dirtyWatcher);
+
         binding.btnSaveProfile.setOnClickListener(v -> saveProfile());
 
         binding.btnLogout.setOnClickListener(v -> showLogoutConfirmation());
+    }
+
+    private void applyBusinessEditState() {
+        if (binding == null) return;
+        binding.etBusinessName.setEnabled(businessEditing);
+        binding.tilBusinessName.setEnabled(businessEditing);
+        binding.etAddress.setEnabled(businessEditing);
+        binding.tilAddress.setEnabled(businessEditing);
+        binding.etContactNumber.setEnabled(businessEditing);
+        binding.tilContactNumber.setEnabled(businessEditing);
+        binding.btnEditBusiness.setText(businessEditing ? "Done" : "Edit");
     }
 
     private void loadProfileData() {
@@ -105,6 +137,7 @@ public class EmployerProfileFragment extends Fragment {
                     setLoading(false);
 
                     Employer employer = snapshot.toObject(Employer.class);
+                    isPopulating = true;
                     if (employer != null) {
                         if (!TextUtils.isEmpty(employer.businessName)) {
                             binding.etBusinessName.setText(employer.businessName);
@@ -122,6 +155,8 @@ public class EmployerProfileFragment extends Fragment {
                     } else {
                         updateVerificationUi(false, false);
                     }
+                    binding.layoutSaveBar.setVisibility(View.GONE);
+                    isPopulating = false;
                 })
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
@@ -144,23 +179,25 @@ public class EmployerProfileFragment extends Fragment {
         if (!isAdded() || binding == null) return;
 
         if (isVerified) {
-            binding.tvVerificationStatus.setText("Verified Employer ✓");
-            binding.tvVerificationStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.verified));
-            binding.tvVerificationSubtitle.setVisibility(View.GONE);
+            binding.chipVerificationBadge.setText("Verified");
+            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.verified)));
+            binding.tvVerificationSubtitle.setText("Your business is verified and trusted by students.");
+            binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
             binding.btnUploadPermit.setVisibility(View.GONE);
         } else if (pendingVerification) {
-            binding.tvVerificationStatus.setText(R.string.pending_verification);
-            binding.tvVerificationStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.primary));
-            binding.tvVerificationSubtitle.setText("Pending review");
+            binding.chipVerificationBadge.setText("Pending");
+            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.primary)));
+            binding.tvVerificationSubtitle.setText("Your business permit is under review.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
             binding.btnUploadPermit.setVisibility(View.GONE);
         } else {
-            binding.tvVerificationStatus.setText("Unverified — Upload your business permit to get verified");
-            binding.tvVerificationStatus.setTextColor(
-                    ContextCompat.getColor(requireContext(), R.color.error));
-            binding.tvVerificationSubtitle.setVisibility(View.GONE);
+            binding.chipVerificationBadge.setText("Unverified");
+            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.text_secondary)));
+            binding.tvVerificationSubtitle.setText("Upload your business permit to get a Verified badge.");
+            binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
             binding.btnUploadPermit.setVisibility(View.VISIBLE);
         }
     }
@@ -261,6 +298,12 @@ public class EmployerProfileFragment extends Fragment {
         }
         binding.tilBusinessName.setError(null);
 
+        if (!TextUtils.isEmpty(contactNumber) && !contactNumber.matches("^(09|\\+639)\\d{9}$")) {
+            binding.tilContactNumber.setError("Enter a valid PH mobile number (e.g., 09171234567)");
+            return;
+        }
+        binding.tilContactNumber.setError(null);
+
         setLoading(true);
 
         Map<String, Object> updates = new HashMap<>();
@@ -273,6 +316,9 @@ public class EmployerProfileFragment extends Fragment {
                 .addOnSuccessListener(unused -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
+                    businessEditing = false;
+                    applyBusinessEditState();
+                    binding.layoutSaveBar.setVisibility(View.GONE);
                     Toast.makeText(requireContext(), R.string.profile_saved, Toast.LENGTH_SHORT).show();
                 })
                 .addOnFailureListener(e -> {
@@ -283,15 +329,17 @@ public class EmployerProfileFragment extends Fragment {
     }
 
     private void showLogoutConfirmation() {
-        new MaterialAlertDialogBuilder(requireContext())
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.logout)
                 .setMessage(R.string.logout_confirm)
-                .setPositiveButton(R.string.logout, (dialog, which) -> {
+                .setPositiveButton(R.string.logout, (d, which) -> {
                     FirebaseAuth.getInstance().signOut();
                     navigateToLogin();
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.error));
     }
 
     private void navigateToLogin() {

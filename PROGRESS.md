@@ -221,7 +221,7 @@
 ### Phase 9: Polish & Launch Prep
 > Final quality pass before release.
 
-- [ ] Configure `WEB_CLIENT_ID` for Google Sign-In (requires Firebase Console value)
+- [x] Configure `WEB_CLIENT_ID` for Google Sign-In (injected from `local.properties` via `BuildConfig.WEB_CLIENT_ID`)
 - [x] Handle Google Sign-In edge case: first-time user → redirect to RegisterActivity with pre-filled name/email
 - [x] Empty states for all lists (no jobs, no applications, no messages, no notifications)
 - [x] Loading progress indicators on all data-fetching screens
@@ -253,4 +253,4 @@
 
 ---
 
-*Last updated: 2026-11-25*
+*Last updated: 2026-12-10*

@@ -49,7 +49,15 @@
         <activity android:name=".ui.common.NotificationsActivity" android:exported="false" />
 
         <!-- Chat -->
-        <activity android:name=".ui.chat.ChatActivity" android:exported="false" />
+        <activity
+            android:name=".ui.chat.ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Google Maps SDK API Key (injected from local.properties) -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
 
         <!-- Firebase Cloud Messaging -->
         <service

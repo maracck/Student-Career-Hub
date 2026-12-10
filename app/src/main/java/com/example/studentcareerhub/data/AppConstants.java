@@ -35,6 +35,41 @@ public final class AppConstants {
             "Weekends (Flexible)"
     ));
 
+    // ── Predefined Courses / Programs ──
+    public static final List<String> COURSES = Collections.unmodifiableList(Arrays.asList(
+            "BS Computer Science",
+            "BS Information Technology",
+            "BS Accountancy",
+            "BS Business Administration",
+            "BS Hospitality Management",
+            "BS Tourism Management",
+            "BS Education",
+            "BS Civil Engineering",
+            "BS Electrical Engineering",
+            "BS Nursing",
+            "BS Agriculture",
+            "BS Criminology",
+            "BA Communication"
+    ));
+
+    // ── Predefined Common Skills ──
+    public static final List<String> COMMON_SKILLS = Collections.unmodifiableList(Arrays.asList(
+            "Customer Service",
+            "Cashier / POS",
+            "Food Preparation",
+            "Barista / Beverage",
+            "Microsoft Office",
+            "Data Entry",
+            "Social Media",
+            "Graphic Design",
+            "Tutoring",
+            "Delivery / Driving",
+            "Sales / Marketing",
+            "Bookkeeping",
+            "Event Staffing",
+            "Cleaning / Maintenance"
+    ));
+
     // ── Application Status ──
     public static final String STATUS_PENDING  = "PENDING";
     public static final String STATUS_VIEWED   = "VIEWED";
