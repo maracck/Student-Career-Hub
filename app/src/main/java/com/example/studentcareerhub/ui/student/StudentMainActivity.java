@@ -19,6 +19,8 @@ import com.google.firebase.firestore.ListenerRegistration;
 
 public class StudentMainActivity extends AppCompatActivity {
 
+    public static final String EXTRA_OPEN_PROFILE = "extra_open_profile";
+
     private ActivityStudentMainBinding binding;
     private ListenerRegistration notifListener;
 
@@ -36,6 +38,9 @@ public class StudentMainActivity extends AppCompatActivity {
         if (navHostFragment != null) {
             NavController navController = navHostFragment.getNavController();
             NavigationUI.setupWithNavController(binding.bottomNavStudent, navController);
+            if (getIntent().getBooleanExtra(EXTRA_OPEN_PROFILE, false)) {
+                binding.bottomNavStudent.setSelectedItemId(R.id.nav_profile);
+            }
         }
 
         notifListener = NotificationBellHelper.attach(this, binding.toolbar);

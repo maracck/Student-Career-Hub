@@ -95,11 +95,13 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardStudent.setStrokeWidth(3);
             binding.cardStudent.setCardBackgroundColor(primaryBg);
             binding.tvStudentLabel.setTextColor(primaryText);
+            binding.ivStudentIcon.setColorFilter(primaryText);
 
             binding.cardEmployer.setStrokeColor(borderColor);
             binding.cardEmployer.setStrokeWidth(1);
             binding.cardEmployer.setCardBackgroundColor(surfaceBg);
             binding.tvEmployerLabel.setTextColor(secondaryText);
+            binding.ivEmployerIcon.setColorFilter(secondaryText);
 
             binding.cardBusinessPermit.setVisibility(View.GONE);
         } else {
@@ -107,11 +109,13 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardEmployer.setStrokeWidth(3);
             binding.cardEmployer.setCardBackgroundColor(primaryBg);
             binding.tvEmployerLabel.setTextColor(primaryText);
+            binding.ivEmployerIcon.setColorFilter(primaryText);
 
             binding.cardStudent.setStrokeColor(borderColor);
             binding.cardStudent.setStrokeWidth(1);
             binding.cardStudent.setCardBackgroundColor(surfaceBg);
             binding.tvStudentLabel.setTextColor(secondaryText);
+            binding.ivStudentIcon.setColorFilter(secondaryText);
 
             binding.cardBusinessPermit.setVisibility(View.VISIBLE);
         }
@@ -311,15 +315,9 @@ public class RegisterActivity extends AppCompatActivity {
     private void onRegistrationSuccess() {
         com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
         setLoading(false);
-        Toast.makeText(this, "Account created successfully! 🎉", Toast.LENGTH_SHORT).show();
-        // Navigate to the correct dashboard
-        if ("STUDENT".equals(selectedRole)) {
-            startActivity(new android.content.Intent(this,
-                    com.example.studentcareerhub.ui.student.StudentMainActivity.class));
-        } else {
-            startActivity(new android.content.Intent(this,
-                    com.example.studentcareerhub.ui.employer.EmployerMainActivity.class));
-        }
+        android.content.Intent intent = new android.content.Intent(this, AccountCreatedActivity.class);
+        intent.putExtra(AccountCreatedActivity.EXTRA_ROLE, selectedRole);
+        startActivity(intent);
         finish();
     }
 

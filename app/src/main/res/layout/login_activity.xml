@@ -43,11 +43,12 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🎓"
-                android:textSize="44sp"
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:src="@drawable/ic_school"
+                app:tint="@color/white"
+                android:importantForAccessibility="no"
                 android:layout_marginBottom="12dp" />
 
             <TextView

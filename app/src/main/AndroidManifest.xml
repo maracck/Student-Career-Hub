@@ -32,6 +32,7 @@
         <activity android:name=".ui.common.OnboardingActivity" android:exported="false" />
         <activity android:name=".ui.auth.LoginActivity" android:exported="false" />
         <activity android:name=".ui.auth.RegisterActivity" android:exported="false" />
+        <activity android:name=".ui.auth.AccountCreatedActivity" android:exported="false" />
 
         <!-- Student main -->
         <activity android:name=".ui.student.StudentMainActivity" android:exported="false" />

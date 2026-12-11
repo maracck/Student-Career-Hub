@@ -31,6 +31,16 @@
     <string name="complete_registration">Please complete your registration.</string>
     <string name="select_role">Select your role</string>
 
+    <!-- Account Created -->
+    <string name="cd_account_created_success">Account created successfully</string>
+    <string name="account_created_student_heading">You\'re all set</string>
+    <string name="account_created_student_supporting">Complete your profile so employers can find you.</string>
+    <string name="account_created_student_primary">Set up my profile</string>
+    <string name="account_created_employer_heading">Your account is ready</string>
+    <string name="account_created_employer_supporting">Add your business details and apply for verification to build trust with students.</string>
+    <string name="account_created_employer_primary">Set up my business</string>
+    <string name="account_created_skip">Skip for now</string>
+
     <!-- Roles -->
     <string name="student">Student</string>
     <string name="employer">Employer</string>

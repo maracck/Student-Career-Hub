@@ -20,6 +20,8 @@ import com.example.studentcareerhub.BuildConfig;
 import android.util.Log;
 public class EmployerMainActivity extends AppCompatActivity {
 
+    public static final String EXTRA_OPEN_PROFILE = "extra_open_profile";
+
     private ActivityEmployerMainBinding binding;
     private ListenerRegistration notifListener;
 
@@ -39,6 +41,9 @@ public class EmployerMainActivity extends AppCompatActivity {
         if (navHostFragment != null) {
             NavController navController = navHostFragment.getNavController();
             NavigationUI.setupWithNavController(binding.bottomNavEmployer, navController);
+            if (getIntent().getBooleanExtra(EXTRA_OPEN_PROFILE, false)) {
+                binding.bottomNavEmployer.setSelectedItemId(R.id.nav_employer_profile);
+            }
         }
 
         notifListener = NotificationBellHelper.attach(this, binding.toolbar);

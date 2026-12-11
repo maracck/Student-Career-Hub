@@ -130,7 +130,7 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
                 case AppConstants.STATUS_VIEWED:   return "Viewed";
                 case AppConstants.STATUS_ACCEPTED: return "Interview";
                 case AppConstants.STATUS_REJECTED: return "Rejected";
-                case AppConstants.STATUS_HIRED:    return "Hired 🎉";
+                case AppConstants.STATUS_HIRED:    return "Hired";
                 default: return status;
             }
         }

@@ -14,11 +14,12 @@
         android:padding="24dp">
 
         <!-- Logo/Header -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🎓"
-            android:textSize="48sp"
+        <ImageView
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:src="@drawable/ic_school"
+            app:tint="@color/primary"
+            android:importantForAccessibility="no"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="16dp" />
 
@@ -79,11 +80,13 @@
                     android:gravity="center"
                     android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🎓"
-                        android:textSize="24sp" />
+                    <ImageView
+                        android:id="@+id/ivStudentIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:src="@drawable/ic_school"
+                        app:tint="@color/primary"
+                        android:importantForAccessibility="no" />
 
                     <TextView
                         android:id="@+id/tvStudentLabel"
@@ -117,11 +120,13 @@
                     android:gravity="center"
                     android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="💼"
-                        android:textSize="24sp" />
+                    <ImageView
+                        android:id="@+id/ivEmployerIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:src="@drawable/ic_business"
+                        app:tint="@color/text_secondary"
+                        android:importantForAccessibility="no" />
 
                     <TextView
                         android:id="@+id/tvEmployerLabel"
@@ -141,6 +146,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Full Name"
+            app:startIconDrawable="@drawable/ic_person"
             app:boxBackgroundColor="@color/surface"
             app:boxCornerRadiusTopStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
@@ -161,6 +167,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Email Address"
+            app:startIconDrawable="@drawable/ic_email"
             app:boxBackgroundColor="@color/surface"
             app:boxCornerRadiusTopStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
@@ -181,6 +188,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Password"
+            app:startIconDrawable="@drawable/ic_lock"
             app:passwordToggleEnabled="true"
             app:boxBackgroundColor="@color/surface"
             app:boxCornerRadiusTopStart="12dp"
@@ -202,6 +210,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Confirm Password"
+            app:startIconDrawable="@drawable/ic_lock"
             app:passwordToggleEnabled="true"
             app:boxBackgroundColor="@color/surface"
             app:boxCornerRadiusTopStart="12dp"
