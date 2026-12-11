@@ -25,10 +25,10 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:visibility="gone"
-            app:cardBackgroundColor="#FEF3C7"
+            app:cardBackgroundColor="@color/warning_banner_bg"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
-            app:strokeColor="#F59E0B"
+            app:strokeColor="@color/warning_banner_stroke"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -41,7 +41,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/profile_incomplete_warning"
-                    android:textColor="#92400E"
+                    android:textColor="@color/warning_banner_text"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/complete_profile_prompt"
-                    android:textColor="#92400E"
+                    android:textColor="@color/warning_banner_text"
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

@@ -73,7 +73,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginHorizontal="4dp"
-            app:cardBackgroundColor="#E8F5E9"
+            app:cardBackgroundColor="@color/stat_accepted_bg"
             app:cardCornerRadius="8dp"
             app:cardElevation="0dp">
             <LinearLayout
@@ -104,7 +104,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="4dp"
-            app:cardBackgroundColor="#FFF8E1"
+            app:cardBackgroundColor="@color/stat_pending_bg"
             app:cardCornerRadius="8dp"
             app:cardElevation="0dp">
             <LinearLayout
@@ -120,7 +120,7 @@
                     android:text="0"
                     android:textSize="20sp"
                     android:textStyle="bold"
-                    android:textColor="#F59E0B" />
+                    android:textColor="@color/stat_pending_text" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
