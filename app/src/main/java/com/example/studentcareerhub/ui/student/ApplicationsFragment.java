@@ -31,6 +31,7 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
     private ApplicationAdapter adapter;
     private final List<Application> allApplications = new ArrayList<>();
     private String currentFilter = "ALL";
+    private boolean hasLoadedOnce = false;
 
     @Nullable
     @Override
@@ -70,7 +71,11 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
         String uid = FirestoreHelper.getInstance().getCurrentUid();
         if (uid == null || binding == null) return;
 
-        binding.progressBar.setVisibility(View.VISIBLE);
+        if (!hasLoadedOnce) {
+            com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvApplications, 4);
+        } else {
+            binding.progressBar.setVisibility(View.VISIBLE);
+        }
         binding.tvEmpty.setVisibility(View.GONE);
 
         FirestoreHelper.getInstance().applicationsCol()
@@ -78,6 +83,8 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null || !isAdded()) return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvApplications);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     allApplications.clear();
@@ -99,6 +106,8 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                 })
                 .addOnFailureListener(e -> {
                     if (binding == null || !isAdded()) return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvApplications);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_LONG)

@@ -132,8 +132,14 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                 });
     }
 
+    private boolean hasLoadedOnce = false;
+
     private void loadRecentJobs() {
-        binding.progressBar.setVisibility(View.VISIBLE);
+        if (!hasLoadedOnce) {
+            com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvRecentJobs, 3);
+        } else {
+            binding.progressBar.setVisibility(View.VISIBLE);
+        }
         binding.tvEmptyRecentJobs.setVisibility(View.GONE);
 
         FirestoreHelper.getInstance().jobsCol()
@@ -143,6 +149,8 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (!isAdded() || binding == null) return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvRecentJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     recentJobs.clear();
@@ -160,6 +168,8 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                 })
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvRecentJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     if (recentJobs.isEmpty()) {

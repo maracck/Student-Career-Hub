@@ -10,16 +10,16 @@ import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityMapPickerBinding;
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.OnMapReadyCallback;
-import com.google.android.gms.maps.SupportMapFragment;
-import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.Marker;
-import com.google.android.gms.maps.model.MarkerOptions;
+import com.example.studentcareerhub.util.MapTileHelper;
+import com.example.studentcareerhub.util.ToolbarHelper;
+
+import org.osmdroid.events.MapEventsReceiver;
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.overlay.CopyrightOverlay;
+import org.osmdroid.views.overlay.MapEventsOverlay;
+import org.osmdroid.views.overlay.Marker;
 
 import java.io.IOException;
 import java.util.List;
@@ -28,16 +28,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class MapPickerActivity extends AppCompatActivity implements OnMapReadyCallback {
+public class MapPickerActivity extends AppCompatActivity {
 
     public static final String EXTRA_LATITUDE = "extra_latitude";
     public static final String EXTRA_LONGITUDE = "extra_longitude";
     public static final String EXTRA_ADDRESS = "extra_address";
 
     private ActivityMapPickerBinding binding;
-    private GoogleMap googleMap;
     private Marker selectedMarker;
-    private LatLng selectedLatLng;
+    private GeoPoint selectedGeoPoint;
     private String selectedAddress;
 
     private final ExecutorService geocoderExecutor = Executors.newSingleThreadExecutor();
@@ -49,65 +48,72 @@ public class MapPickerActivity extends AppCompatActivity implements OnMapReadyCa
         binding = ActivityMapPickerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        ToolbarHelper.setupSecondaryToolbar(this, binding.toolbar, binding.getRoot());
 
         double initialLat = getIntent().getDoubleExtra(EXTRA_LATITUDE, AppConstants.DEFAULT_LAT);
         double initialLng = getIntent().getDoubleExtra(EXTRA_LONGITUDE, AppConstants.DEFAULT_LNG);
-        selectedLatLng = new LatLng(initialLat, initialLng);
-        selectedAddress = formatCoordinates(selectedLatLng);
+        selectedGeoPoint = new GeoPoint(initialLat, initialLng);
+        selectedAddress = formatCoordinates(selectedGeoPoint);
         binding.tvSelectedAddress.setText(selectedAddress);
 
         binding.btnConfirmLocation.setOnClickListener(v -> confirmSelection());
 
-        SupportMapFragment mapFragment =
-                (SupportMapFragment) getSupportFragmentManager().findFragmentById(R.id.mapFragment);
-        if (mapFragment != null) {
-            mapFragment.getMapAsync(this);
-        }
+        setupMap();
     }
 
-    @Override
-    public void onMapReady(@NonNull GoogleMap map) {
-        this.googleMap = map;
-        this.googleMap.getUiSettings().setZoomControlsEnabled(true);
+    private void setupMap() {
+        binding.mapView.setTileSource(MapTileHelper.getDefaultTileSource());
+        binding.mapView.setMultiTouchControls(true);
+        binding.mapView.getController().setZoom(AppConstants.PICKER_MAP_ZOOM);
+        binding.mapView.getController().setCenter(selectedGeoPoint);
 
-        updateSelectedLocation(selectedLatLng, false);
-        this.googleMap.moveCamera(
-                CameraUpdateFactory.newLatLngZoom(selectedLatLng, AppConstants.DEFAULT_MAP_ZOOM));
+        selectedMarker = new Marker(binding.mapView);
+        selectedMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
+        binding.mapView.getOverlays().add(selectedMarker);
 
-        this.googleMap.setOnMapClickListener(latLng -> updateSelectedLocation(latLng, true));
+        binding.mapView.getOverlays().add(new CopyrightOverlay(this));
+
+        MapEventsReceiver tapReceiver = new MapEventsReceiver() {
+            @Override
+            public boolean singleTapConfirmedHelper(GeoPoint p) {
+                updateSelectedLocation(p, true);
+                return true;
+            }
+
+            @Override
+            public boolean longPressHelper(GeoPoint p) {
+                return false;
+            }
+        };
+        binding.mapView.getOverlays().add(0, new MapEventsOverlay(tapReceiver));
+
+        updateSelectedLocation(selectedGeoPoint, false);
     }
 
-    private void updateSelectedLocation(@NonNull LatLng latLng, boolean animateCamera) {
-        selectedLatLng = latLng;
-
-        if (googleMap != null) {
-            if (selectedMarker == null) {
-                selectedMarker = googleMap.addMarker(new MarkerOptions().position(latLng));
-            } else {
-                selectedMarker.setPosition(latLng);
-            }
-            if (animateCamera) {
-                googleMap.animateCamera(CameraUpdateFactory.newLatLng(latLng));
-            }
+    private void updateSelectedLocation(@NonNull GeoPoint point, boolean animateCamera) {
+        selectedGeoPoint = point;
+        selectedMarker.setPosition(point);
+        if (animateCamera) {
+            binding.mapView.getController().animateTo(point);
         }
+        binding.mapView.invalidate();
 
-        selectedAddress = formatCoordinates(latLng);
+        selectedAddress = formatCoordinates(point);
         binding.tvSelectedAddress.setText(selectedAddress);
-        reverseGeocode(latLng);
+        reverseGeocode(point);
     }
 
-    private void reverseGeocode(@NonNull LatLng latLng) {
+    private void reverseGeocode(@NonNull GeoPoint point) {
         if (!Geocoder.isPresent()) {
             return;
         }
 
         final int requestId = geocodeRequestSeq.incrementAndGet();
-        final String fallback = formatCoordinates(latLng);
+        final String fallback = formatCoordinates(point);
         Geocoder geocoder = new Geocoder(this, Locale.getDefault());
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            geocoder.getFromLocation(latLng.latitude, latLng.longitude, 1, new Geocoder.GeocodeListener() {
+            geocoder.getFromLocation(point.getLatitude(), point.getLongitude(), 1, new Geocoder.GeocodeListener() {
                 @Override
                 public void onGeocode(@NonNull List<Address> addresses) {
                     String resolved = extractAddressString(addresses, fallback);
@@ -124,7 +130,7 @@ public class MapPickerActivity extends AppCompatActivity implements OnMapReadyCa
                 String resolved = fallback;
                 try {
                     @SuppressWarnings("deprecation")
-                    List<Address> addresses = geocoder.getFromLocation(latLng.latitude, latLng.longitude, 1);
+                    List<Address> addresses = geocoder.getFromLocation(point.getLatitude(), point.getLongitude(), 1);
                     resolved = extractAddressString(addresses, fallback);
                 } catch (IOException | IllegalArgumentException ignored) {
                     // Fallback to coordinate string
@@ -175,22 +181,39 @@ public class MapPickerActivity extends AppCompatActivity implements OnMapReadyCa
     }
 
     @NonNull
-    private String formatCoordinates(@NonNull LatLng latLng) {
-        return String.format(Locale.US, "%.5f, %.5f", latLng.latitude, latLng.longitude);
+    private String formatCoordinates(@NonNull GeoPoint point) {
+        return String.format(Locale.US, "%.5f, %.5f", point.getLatitude(), point.getLongitude());
     }
 
     private void confirmSelection() {
         Intent result = new Intent();
-        result.putExtra(EXTRA_LATITUDE, selectedLatLng.latitude);
-        result.putExtra(EXTRA_LONGITUDE, selectedLatLng.longitude);
+        result.putExtra(EXTRA_LATITUDE, selectedGeoPoint.getLatitude());
+        result.putExtra(EXTRA_LONGITUDE, selectedGeoPoint.getLongitude());
         result.putExtra(EXTRA_ADDRESS, selectedAddress);
         setResult(RESULT_OK, result);
         finish();
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (binding != null) {
+            binding.mapView.onResume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (binding != null) {
+            binding.mapView.onPause();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        binding.mapView.onDetach();
         geocoderExecutor.shutdownNow();
     }
 }

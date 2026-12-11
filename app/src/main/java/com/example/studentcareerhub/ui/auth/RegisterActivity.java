@@ -15,15 +15,17 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityRegisterBinding;
+import com.example.studentcareerhub.util.CloudinaryUploadUtil;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.storage.FirebaseStorage;
-import com.google.firebase.storage.StorageReference;
 
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class RegisterActivity extends AppCompatActivity {
 
@@ -93,11 +95,13 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardStudent.setStrokeWidth(3);
             binding.cardStudent.setCardBackgroundColor(primaryBg);
             binding.tvStudentLabel.setTextColor(primaryText);
+            binding.ivStudentIcon.setColorFilter(primaryText);
 
             binding.cardEmployer.setStrokeColor(borderColor);
             binding.cardEmployer.setStrokeWidth(1);
             binding.cardEmployer.setCardBackgroundColor(surfaceBg);
             binding.tvEmployerLabel.setTextColor(secondaryText);
+            binding.ivEmployerIcon.setColorFilter(secondaryText);
 
             binding.cardBusinessPermit.setVisibility(View.GONE);
         } else {
@@ -105,11 +109,13 @@ public class RegisterActivity extends AppCompatActivity {
             binding.cardEmployer.setStrokeWidth(3);
             binding.cardEmployer.setCardBackgroundColor(primaryBg);
             binding.tvEmployerLabel.setTextColor(primaryText);
+            binding.ivEmployerIcon.setColorFilter(primaryText);
 
             binding.cardStudent.setStrokeColor(borderColor);
             binding.cardStudent.setStrokeWidth(1);
             binding.cardStudent.setCardBackgroundColor(surfaceBg);
             binding.tvStudentLabel.setTextColor(secondaryText);
+            binding.ivStudentIcon.setColorFilter(secondaryText);
 
             binding.cardBusinessPermit.setVisibility(View.VISIBLE);
         }
@@ -250,39 +256,42 @@ public class RegisterActivity extends AppCompatActivity {
         }
     }
 
-    private void uploadBusinessPermit(String uid) {
-        StorageReference permitRef = FirebaseStorage.getInstance()
-                .getReference()
-                .child("permits/" + uid + "/permit");
+    private final ExecutorService uploadExecutor = Executors.newSingleThreadExecutor();
 
-        permitRef.putFile(selectedPermitUri)
-                .continueWithTask(task -> {
-                    if (!task.isSuccessful() && task.getException() != null) {
-                        throw task.getException();
-                    }
-                    return permitRef.getDownloadUrl();
-                })
-                .addOnSuccessListener(downloadUri -> {
+    private void uploadBusinessPermit(String uid) {
+        if (!CloudinaryUploadUtil.isConfigured()) {
+            SnackbarHelper.showLong(binding.getRoot(),
+                    "Permit upload skipped (Cloudinary not configured). You can upload it later from your profile.");
+            onRegistrationSuccess();
+            return;
+        }
+        String fileName = getFileNameFromUri(selectedPermitUri);
+        uploadExecutor.execute(() -> {
+            try {
+                String secureUrl = CloudinaryUploadUtil.uploadDocument(
+                        getContentResolver(), selectedPermitUri, fileName);
+                runOnUiThread(() -> {
                     Map<String, Object> updates = new HashMap<>();
                     updates.put("pendingVerification", true);
-                    updates.put("evidenceUrl", downloadUri.toString());
+                    updates.put("evidenceUrl", secureUrl);
 
                     mFirestore.collection(AppConstants.COL_EMPLOYERS).document(uid)
                             .update(updates)
                             .addOnSuccessListener(unused -> onRegistrationSuccess())
                             .addOnFailureListener(e -> {
-                                Toast.makeText(this,
-                                        "Permit uploaded, but profile update failed.",
-                                        Toast.LENGTH_LONG).show();
+                                SnackbarHelper.showLong(binding.getRoot(),
+                                        "Permit uploaded, but profile update failed.");
                                 onRegistrationSuccess();
                             });
-                })
-                .addOnFailureListener(e -> {
-                    Toast.makeText(this,
-                            "Permit upload failed. You can upload it later from your profile.",
-                            Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    SnackbarHelper.showLong(binding.getRoot(),
+                            "Permit upload failed. You can upload it later from your profile.");
                     onRegistrationSuccess();
                 });
+            }
+        });
     }
 
     private String getFileNameFromUri(Uri uri) {
@@ -304,16 +313,11 @@ public class RegisterActivity extends AppCompatActivity {
     }
 
     private void onRegistrationSuccess() {
+        com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
         setLoading(false);
-        Toast.makeText(this, "Account created successfully! 🎉", Toast.LENGTH_SHORT).show();
-        // Navigate to the correct dashboard
-        if ("STUDENT".equals(selectedRole)) {
-            startActivity(new android.content.Intent(this,
-                    com.example.studentcareerhub.ui.student.StudentMainActivity.class));
-        } else {
-            startActivity(new android.content.Intent(this,
-                    com.example.studentcareerhub.ui.employer.EmployerMainActivity.class));
-        }
+        android.content.Intent intent = new android.content.Intent(this, AccountCreatedActivity.class);
+        intent.putExtra(AccountCreatedActivity.EXTRA_ROLE, selectedRole);
+        startActivity(intent);
         finish();
     }
 

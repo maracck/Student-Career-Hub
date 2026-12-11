@@ -31,6 +31,16 @@
     <string name="complete_registration">Please complete your registration.</string>
     <string name="select_role">Select your role</string>
 
+    <!-- Account Created -->
+    <string name="cd_account_created_success">Account created successfully</string>
+    <string name="account_created_student_heading">You\'re all set</string>
+    <string name="account_created_student_supporting">Complete your profile so employers can find you.</string>
+    <string name="account_created_student_primary">Set up my profile</string>
+    <string name="account_created_employer_heading">Your account is ready</string>
+    <string name="account_created_employer_supporting">Add your business details and apply for verification to build trust with students.</string>
+    <string name="account_created_employer_primary">Set up my business</string>
+    <string name="account_created_skip">Skip for now</string>
+
     <!-- Roles -->
     <string name="student">Student</string>
     <string name="employer">Employer</string>
@@ -153,4 +163,45 @@
     <string name="browse">Browse</string>
     <string name="saved">Saved</string>
     <string name="no_saved_jobs">No saved jobs yet</string>
+
+    <!-- Admin Portal & Registration -->
+    <string name="admin_sign_up_button">Admin Sign Up</string>
+    <string name="admin_register_title">Admin Registration</string>
+    <string name="admin_register_heading">Create Admin Account</string>
+    <string name="admin_register_subtitle">An active invite code from Firestore is required to register as an admin.</string>
+    <string name="admin_invite_code_hint">Admin Invite Code</string>
+    <string name="admin_invite_code_helper">Document ID from /adminInvites</string>
+    <string name="admin_register_button">Create Admin Account</string>
+    <string name="admin_portal_title">Admin Portal</string>
+    <string name="admin_tab_dashboard">Dashboard</string>
+    <string name="admin_tab_verifications">Verifications</string>
+    <string name="admin_tab_account">Account</string>
+    <string name="admin_dashboard_overview">Verification Overview</string>
+    <string name="admin_dashboard_subtitle">Tap any count to view matching employers</string>
+    <string name="admin_status_pending">Pending</string>
+    <string name="admin_status_verified">Verified</string>
+    <string name="admin_status_rejected">Rejected</string>
+    <string name="admin_total_employers">Total Employers</string>
+    <string name="admin_filter_all">All</string>
+    <string name="admin_oldest_pending_label">OLDEST PENDING APPLICATION</string>
+    <string name="admin_review_now">Review Now</string>
+    <string name="admin_no_pending_applications">No pending applications right now.</string>
+    <string name="admin_search_business_hint">Search business name</string>
+    <string name="admin_no_applications_found">No applications match this filter.</string>
+    <string name="admin_role_badge">ADMIN</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="admin_review_title">Verification Review</string>
+    <string name="admin_details_section">BUSINESS DETAILS</string>
+    <string name="admin_view_permit">View Business Permit</string>
+    <string name="admin_no_permit">No Business Permit Uploaded</string>
+    <string name="admin_map_pin_section">BUSINESS LOCATION PIN</string>
+    <string name="admin_history_section">VERIFICATION HISTORY</string>
+    <string name="admin_no_history">No previous decisions recorded.</string>
+    <string name="admin_approve">Approve</string>
+    <string name="admin_reject">Reject</string>
+    <string name="admin_reject_reason_unreadable">Permit unreadable</string>
+    <string name="admin_reject_reason_address">Address does not match</string>
+    <string name="admin_reject_reason_name">Business name does not match permit</string>
+    <string name="admin_reject_reason_incomplete">Incomplete information</string>
+    <string name="admin_reject_note_hint">Optional note or custom reason</string>
 </resources>

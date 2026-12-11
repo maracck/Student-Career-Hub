@@ -10,27 +10,31 @@ import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
-import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.model.Employer;
 import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentEmployerProfileBinding;
 import com.example.studentcareerhub.ui.auth.LoginActivity;
+import com.example.studentcareerhub.util.AvatarLoader;
+import com.example.studentcareerhub.util.CloudinaryUploadUtil;
+import com.example.studentcareerhub.util.ImageEncodingUtil;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.SetOptions;
-import com.google.firebase.storage.FirebaseStorage;
-import com.google.firebase.storage.StorageReference;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class EmployerProfileFragment extends Fragment {
 
@@ -38,10 +42,13 @@ public class EmployerProfileFragment extends Fragment {
     private FirestoreHelper firestoreHelper;
     private String currentUid;
     private boolean isPopulating = false;
+    private boolean personalEditing = false;
     private boolean businessEditing = false;
 
-    private final ActivityResultLauncher<String> logoPickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+    private final ExecutorService uploadExecutor = Executors.newSingleThreadExecutor();
+
+    private final ActivityResultLauncher<PickVisualMediaRequest> logoPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
                     uploadLogo(uri);
                 }
@@ -74,16 +81,66 @@ public class EmployerProfileFragment extends Fragment {
             return;
         }
 
+        setupRoleDropdown();
         setupListeners();
+        applyPersonalEditState();
         applyBusinessEditState();
         loadProfileData();
+        setupUnsavedChangesGuard();
+    }
+
+    private void setupUnsavedChangesGuard() {
+        requireActivity().getOnBackPressedDispatcher().addCallback(
+                getViewLifecycleOwner(),
+                new androidx.activity.OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() {
+                        if (binding != null && binding.layoutSaveBar.getVisibility() == View.VISIBLE) {
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle("Unsaved Changes")
+                                    .setMessage("You have unsaved profile changes. Discard them?")
+                                    .setNegativeButton("Stay", null)
+                                    .setPositiveButton("Discard", (d, w) -> {
+                                        binding.layoutSaveBar.setVisibility(View.GONE);
+                                        setEnabled(false);
+                                        requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                                    })
+                                    .show();
+                        } else {
+                            setEnabled(false);
+                            requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                        }
+                    }
+                });
+    }
+
+    private void setupRoleDropdown() {
+        android.widget.ArrayAdapter<String> roleAdapter = new android.widget.ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_dropdown_item_1line,
+                com.example.studentcareerhub.data.AppConstants.EMPLOYER_ROLES
+        );
+        binding.actvContactPersonRole.setAdapter(roleAdapter);
     }
 
     private void setupListeners() {
-        binding.btnChangeLogo.setOnClickListener(v -> logoPickerLauncher.launch("image/*"));
+        binding.btnChangeLogo.setOnClickListener(v -> logoPickerLauncher.launch(
+                new PickVisualMediaRequest.Builder()
+                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                        .build()));
 
         binding.btnUploadPermit.setOnClickListener(v ->
-                permitPickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
+                permitPickerLauncher.launch(new String[]{
+                        "application/pdf",
+                        "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "image/*"
+                }));
+
+        binding.btnEditPersonal.setOnClickListener(v -> {
+            personalEditing = !personalEditing;
+            applyPersonalEditState();
+        });
 
         binding.btnEditBusiness.setOnClickListener(v -> {
             businessEditing = !businessEditing;
@@ -99,6 +156,12 @@ public class EmployerProfileFragment extends Fragment {
                 }
             }
         };
+        binding.etContactPersonName.addTextChangedListener(dirtyWatcher);
+        binding.actvContactPersonRole.setOnItemClickListener((parent, view, position, id) -> {
+            if (!isPopulating && binding != null) {
+                binding.layoutSaveBar.setVisibility(View.VISIBLE);
+            }
+        });
         binding.etBusinessName.addTextChangedListener(dirtyWatcher);
         binding.etAddress.addTextChangedListener(dirtyWatcher);
         binding.etContactNumber.addTextChangedListener(dirtyWatcher);
@@ -106,6 +169,22 @@ public class EmployerProfileFragment extends Fragment {
         binding.btnSaveProfile.setOnClickListener(v -> saveProfile());
 
         binding.btnLogout.setOnClickListener(v -> showLogoutConfirmation());
+    }
+
+    private void applyPersonalEditState() {
+        if (binding == null) return;
+        binding.etContactPersonName.setEnabled(personalEditing);
+        binding.tilContactPersonName.setEnabled(personalEditing);
+        binding.actvContactPersonRole.setEnabled(personalEditing);
+        binding.tilContactPersonRole.setEnabled(personalEditing);
+        if (personalEditing) {
+            setupRoleDropdown();
+            if (binding.actvContactPersonRole.getText() != null) {
+                binding.actvContactPersonRole.setText(
+                        binding.actvContactPersonRole.getText().toString(), false);
+            }
+        }
+        binding.btnEditPersonal.setText(personalEditing ? "Done" : "Edit");
     }
 
     private void applyBusinessEditState() {
@@ -139,6 +218,12 @@ public class EmployerProfileFragment extends Fragment {
                     Employer employer = snapshot.toObject(Employer.class);
                     isPopulating = true;
                     if (employer != null) {
+                        if (!TextUtils.isEmpty(employer.contactPersonName)) {
+                            binding.etContactPersonName.setText(employer.contactPersonName);
+                        }
+                        if (!TextUtils.isEmpty(employer.contactPersonRole)) {
+                            binding.actvContactPersonRole.setText(employer.contactPersonRole, false);
+                        }
                         if (!TextUtils.isEmpty(employer.businessName)) {
                             binding.etBusinessName.setText(employer.businessName);
                         }
@@ -148,9 +233,7 @@ public class EmployerProfileFragment extends Fragment {
                         if (!TextUtils.isEmpty(employer.contactNumber)) {
                             binding.etContactNumber.setText(employer.contactNumber);
                         }
-                        if (!TextUtils.isEmpty(employer.logoUrl)) {
-                            loadLogoImage(employer.logoUrl);
-                        }
+                        AvatarLoader.load(binding.ivBusinessLogo, employer.photoBase64, employer.logoUrl);
                         updateVerificationUi(employer.isVerified, employer.pendingVerification);
                     } else {
                         updateVerificationUi(false, false);
@@ -161,18 +244,8 @@ public class EmployerProfileFragment extends Fragment {
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                 });
-    }
-
-    private void loadLogoImage(String logoUrl) {
-        if (!isAdded() || binding == null) return;
-        Glide.with(this)
-                .load(logoUrl)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person)
-                .error(R.drawable.ic_person)
-                .into(binding.ivBusinessLogo);
     }
 
     private void updateVerificationUi(boolean isVerified, boolean pendingVerification) {
@@ -203,62 +276,74 @@ public class EmployerProfileFragment extends Fragment {
     }
 
     private void uploadLogo(Uri imageUri) {
-        if (currentUid == null) return;
+        if (currentUid == null || !isAdded() || binding == null) return;
         setLoading(true);
+        android.content.ContentResolver resolver = requireContext().getContentResolver();
 
-        StorageReference logoRef = FirebaseStorage.getInstance()
-                .getReference("logos/" + currentUid + "/logo.jpg");
-
-        logoRef.putFile(imageUri)
-                .continueWithTask(task -> {
-                    if (!task.isSuccessful() && task.getException() != null) {
-                        throw task.getException();
-                    }
-                    return logoRef.getDownloadUrl();
-                })
-                .addOnSuccessListener(downloadUri -> {
-                    String logoUrl = downloadUri.toString();
+        uploadExecutor.execute(() -> {
+            try {
+                String base64 = ImageEncodingUtil.encodeImageToBase64(resolver, imageUri);
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    if (!isAdded() || binding == null) return;
                     Map<String, Object> updates = new HashMap<>();
-                    updates.put("logoUrl", logoUrl);
+                    updates.put("photoBase64", base64);
 
                     firestoreHelper.employerDoc(currentUid)
                             .set(updates, SetOptions.merge())
                             .addOnSuccessListener(unused -> {
                                 if (!isAdded() || binding == null) return;
                                 setLoading(false);
-                                loadLogoImage(logoUrl);
-                                Toast.makeText(requireContext(), "Logo updated", Toast.LENGTH_SHORT).show();
+                                AvatarLoader.load(binding.ivBusinessLogo, base64, null);
+                                SnackbarHelper.show(binding.getRoot(), "Logo updated");
                             })
                             .addOnFailureListener(e -> {
                                 if (!isAdded() || binding == null) return;
                                 setLoading(false);
-                                Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                             });
-                })
-                .addOnFailureListener(e -> {
+                });
+            } catch (Exception e) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), "Could not process selected image.");
                 });
+            }
+        });
     }
 
     private void uploadPermit(Uri documentUri) {
-        if (currentUid == null) return;
+        if (currentUid == null || !isAdded() || binding == null) return;
+        android.content.ContentResolver resolver = requireContext().getContentResolver();
+        String fileName = "permit_" + System.currentTimeMillis();
+        try (android.database.Cursor cursor = resolver.query(documentUri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) fileName = cursor.getString(idx);
+            }
+        }
+        if (!CloudinaryUploadUtil.isAcceptedDocument(resolver, documentUri, fileName, true)) {
+            SnackbarHelper.showLong(binding.getRoot(), "Accepted formats: PDF, DOC, DOCX, JPG, PNG (max 5 MB).");
+            return;
+        }
+        if (!CloudinaryUploadUtil.isConfigured()) {
+            SnackbarHelper.showLong(binding.getRoot(), "Document upload is not configured yet.");
+            return;
+        }
+
+        final String finalFileName = fileName;
         setLoading(true);
 
-        StorageReference permitRef = FirebaseStorage.getInstance()
-                .getReference("permits/" + currentUid + "/permit");
-
-        permitRef.putFile(documentUri)
-                .continueWithTask(task -> {
-                    if (!task.isSuccessful() && task.getException() != null) {
-                        throw task.getException();
-                    }
-                    return permitRef.getDownloadUrl();
-                })
-                .addOnSuccessListener(downloadUri -> {
+        uploadExecutor.execute(() -> {
+            try {
+                String secureUrl = CloudinaryUploadUtil.uploadDocument(resolver, documentUri, finalFileName);
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    if (!isAdded() || binding == null) return;
                     Map<String, Object> updates = new HashMap<>();
-                    updates.put("evidenceUrl", downloadUri.toString());
+                    updates.put("evidenceUrl", secureUrl);
                     updates.put("pendingVerification", true);
 
                     firestoreHelper.employerDoc(currentUid)
@@ -267,24 +352,33 @@ public class EmployerProfileFragment extends Fragment {
                                 if (!isAdded() || binding == null) return;
                                 setLoading(false);
                                 updateVerificationUi(false, true);
-                                Toast.makeText(requireContext(), R.string.permit_uploaded, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.permit_uploaded));
                             })
                             .addOnFailureListener(e -> {
                                 if (!isAdded() || binding == null) return;
                                 setLoading(false);
-                                Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                             });
-                })
-                .addOnFailureListener(e -> {
+                });
+            } catch (Exception e) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    String msg = e.getMessage() != null ? e.getMessage() : getString(R.string.error_generic);
+                    SnackbarHelper.showLong(binding.getRoot(), msg);
                 });
+            }
+        });
     }
 
     private void saveProfile() {
         if (currentUid == null || binding == null) return;
 
+        String contactPersonName = binding.etContactPersonName.getText() != null
+                ? binding.etContactPersonName.getText().toString().trim() : "";
+        String contactPersonRole = binding.actvContactPersonRole.getText() != null
+                ? binding.actvContactPersonRole.getText().toString().trim() : "";
         String businessName = binding.etBusinessName.getText() != null
                 ? binding.etBusinessName.getText().toString().trim() : "";
         String address = binding.etAddress.getText() != null
@@ -307,6 +401,8 @@ public class EmployerProfileFragment extends Fragment {
         setLoading(true);
 
         Map<String, Object> updates = new HashMap<>();
+        updates.put("contactPersonName", contactPersonName);
+        updates.put("contactPersonRole", contactPersonRole);
         updates.put("businessName", businessName);
         updates.put("address", address);
         updates.put("contactNumber", contactNumber);
@@ -316,15 +412,17 @@ public class EmployerProfileFragment extends Fragment {
                 .addOnSuccessListener(unused -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
+                    personalEditing = false;
                     businessEditing = false;
+                    applyPersonalEditState();
                     applyBusinessEditState();
                     binding.layoutSaveBar.setVisibility(View.GONE);
-                    Toast.makeText(requireContext(), R.string.profile_saved, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.profile_saved));
                 })
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 

@@ -13,12 +13,12 @@ import android.widget.ArrayAdapter;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
-import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Student;
@@ -26,20 +26,24 @@ import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentStudentProfileBinding;
 import com.example.studentcareerhub.ui.auth.LoginActivity;
+import com.example.studentcareerhub.util.AvatarLoader;
+import com.example.studentcareerhub.util.CloudinaryUploadUtil;
+import com.example.studentcareerhub.util.ImageEncodingUtil;
 import com.example.studentcareerhub.util.ProfileCompletionUtil;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.SetOptions;
-import com.google.firebase.storage.FirebaseStorage;
-import com.google.firebase.storage.StorageReference;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class StudentProfileFragment extends Fragment {
 
@@ -63,11 +67,13 @@ public class StudentProfileFragment extends Fragment {
     private boolean skillsEditing = false;
     private boolean scheduleEditing = false;
 
+    private final ExecutorService uploadExecutor = Executors.newSingleThreadExecutor();
+
     private final ActivityResultLauncher<String[]> resumePickerLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::handleResumeSelected);
 
-    private final ActivityResultLauncher<String> photoPickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.GetContent(), this::handlePhotoSelected);
+    private final ActivityResultLauncher<PickVisualMediaRequest> photoPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::handlePhotoSelected);
 
     @Nullable
     @Override
@@ -88,6 +94,7 @@ public class StudentProfileFragment extends Fragment {
             return;
         }
 
+        setupSchoolDropdown();
         setupCourseDropdown();
         setupYearLevelDropdown();
         setupSkillDropdown();
@@ -95,6 +102,49 @@ public class StudentProfileFragment extends Fragment {
         setupListeners();
         applySectionEditStates();
         loadProfileData();
+        setupUnsavedChangesGuard();
+    }
+
+    private void setupUnsavedChangesGuard() {
+        requireActivity().getOnBackPressedDispatcher().addCallback(
+                getViewLifecycleOwner(),
+                new androidx.activity.OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() {
+                        if (binding != null && binding.layoutSaveBar.getVisibility() == View.VISIBLE) {
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle("Unsaved Changes")
+                                    .setMessage("You have unsaved profile changes. Discard them?")
+                                    .setNegativeButton("Stay", null)
+                                    .setPositiveButton("Discard", (d, w) -> {
+                                        binding.layoutSaveBar.setVisibility(View.GONE);
+                                        setEnabled(false);
+                                        requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                                    })
+                                    .show();
+                        } else {
+                            setEnabled(false);
+                            requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                        }
+                    }
+                });
+    }
+
+    private void setupSchoolDropdown() {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_dropdown_item_1line,
+                AppConstants.SCHOOLS
+        );
+        binding.etSchool.setAdapter(adapter);
+        binding.etSchool.setOnItemClickListener((parent, view, position, id) -> {
+            String selected = (String) parent.getItemAtPosition(position);
+            if (AppConstants.SCHOOL_OTHER.equals(selected)) {
+                binding.etSchool.setText("", false);
+                binding.etSchool.requestFocus();
+            }
+            if (!isPopulating) markDirty();
+        });
     }
 
     private void setupCourseDropdown() {
@@ -169,8 +219,8 @@ public class StudentProfileFragment extends Fragment {
     }
 
     private void setupListeners() {
-        binding.btnChangePhoto.setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
-        binding.ivProfilePicture.setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
+        binding.btnChangePhoto.setOnClickListener(v -> launchPhotoPicker());
+        binding.ivProfilePicture.setOnClickListener(v -> launchPhotoPicker());
 
         binding.btnEditAcademic.setOnClickListener(v -> {
             academicEditing = !academicEditing;
@@ -185,6 +235,13 @@ public class StudentProfileFragment extends Fragment {
             applySectionEditStates();
         });
 
+        binding.etSchool.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (!isPopulating) markDirty();
+            }
+        });
         binding.etCourse.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -206,7 +263,11 @@ public class StudentProfileFragment extends Fragment {
         });
 
         binding.btnUploadResume.setOnClickListener(v ->
-                resumePickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
+                resumePickerLauncher.launch(new String[]{
+                        "application/pdf",
+                        "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                }));
         binding.btnRemoveResume.setOnClickListener(v -> removeResume());
 
         binding.btnSaveProfile.setOnClickListener(v -> saveProfile());
@@ -215,10 +276,18 @@ public class StudentProfileFragment extends Fragment {
 
     private void applySectionEditStates() {
         if (binding == null) return;
+        binding.etSchool.setEnabled(academicEditing);
+        binding.tilSchool.setEnabled(academicEditing);
         binding.etCourse.setEnabled(academicEditing);
         binding.tilCourse.setEnabled(academicEditing);
         binding.actvYearLevel.setEnabled(academicEditing);
         binding.tilYearLevel.setEnabled(academicEditing);
+        if (academicEditing) {
+            setupYearLevelDropdown();
+            if (binding.actvYearLevel.getText() != null) {
+                binding.actvYearLevel.setText(binding.actvYearLevel.getText().toString(), false);
+            }
+        }
         binding.btnEditAcademic.setText(academicEditing ? "Done" : "Edit");
 
         binding.layoutAddSkill.setVisibility(skillsEditing ? View.VISIBLE : View.GONE);
@@ -267,14 +336,7 @@ public class StudentProfileFragment extends Fragment {
                             if (user.email != null && !user.email.isEmpty()) {
                                 binding.tvProfileEmail.setText(user.email);
                             }
-                            if (user.photoUrl != null && !user.photoUrl.isEmpty()) {
-                                Glide.with(this)
-                                        .load(user.photoUrl)
-                                        .placeholder(R.drawable.ic_person)
-                                        .error(R.drawable.ic_person)
-                                        .circleCrop()
-                                        .into(binding.ivProfilePicture);
-                            }
+                            AvatarLoader.load(binding.ivProfilePicture, user.photoBase64, user.photoUrl);
                         }
                     }
                 });
@@ -301,6 +363,9 @@ public class StudentProfileFragment extends Fragment {
 
     private void populateStudentFields(Student student) {
         isPopulating = true;
+        if (student.school != null) {
+            binding.etSchool.setText(student.school, false);
+        }
         if (student.course != null) {
             binding.etCourse.setText(student.course, false);
         }
@@ -385,6 +450,12 @@ public class StudentProfileFragment extends Fragment {
     }
 
     private void saveProfile() {
+        String school = binding.etSchool.getText() != null
+                ? binding.etSchool.getText().toString().trim()
+                : "";
+        if (AppConstants.SCHOOL_OTHER.equals(school)) {
+            school = "";
+        }
         String course = binding.etCourse.getText() != null
                 ? binding.etCourse.getText().toString().trim()
                 : "";
@@ -396,7 +467,9 @@ public class StudentProfileFragment extends Fragment {
 
         setLoading(true);
 
+        final String finalSchool = school;
         Map<String, Object> updates = new HashMap<>();
+        updates.put("school", finalSchool);
         updates.put("course", course);
         updates.put("yearLevel", yearLevel);
         updates.put("skills", skills);
@@ -407,6 +480,7 @@ public class StudentProfileFragment extends Fragment {
                 .addOnSuccessListener(unused -> {
                     if (binding == null || !isAdded()) return;
                     setLoading(false);
+                    currentStudent.school = finalSchool;
                     currentStudent.course = course;
                     currentStudent.yearLevel = yearLevel;
                     currentStudent.skills = skills;
@@ -418,40 +492,46 @@ public class StudentProfileFragment extends Fragment {
                     applySectionEditStates();
                     binding.layoutSaveBar.setVisibility(View.GONE);
                     updateIncompleteBanner(currentStudent);
-                    Toast.makeText(requireContext(), R.string.profile_saved, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.profile_saved));
                 })
                 .addOnFailureListener(e -> {
                     if (binding == null || !isAdded()) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                 });
+    }
+
+    private void launchPhotoPicker() {
+        photoPickerLauncher.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
     }
 
     private void handleResumeSelected(@Nullable Uri uri) {
         if (uri == null || binding == null || !isAdded()) return;
 
         String filename = getFileNameFromUri(uri);
+        android.content.ContentResolver resolver = requireContext().getContentResolver();
+        if (!CloudinaryUploadUtil.isAcceptedDocument(resolver, uri, filename, false)) {
+            SnackbarHelper.showLong(binding.getRoot(), "Please choose a PDF, DOC, or DOCX file (max 5 MB).");
+            return;
+        }
+        if (!CloudinaryUploadUtil.isConfigured()) {
+            SnackbarHelper.showLong(binding.getRoot(), "Document upload is not configured yet.");
+            return;
+        }
+
         setLoading(true);
         binding.btnUploadResume.setEnabled(false);
 
-        StorageReference resumeRef = FirebaseStorage.getInstance()
-                .getReference()
-                .child("resumes")
-                .child(uid)
-                .child(filename);
-
-        resumeRef.putFile(uri)
-                .continueWithTask(task -> {
-                    if (!task.isSuccessful() && task.getException() != null) {
-                        throw task.getException();
-                    }
-                    return resumeRef.getDownloadUrl();
-                })
-                .addOnSuccessListener(downloadUri -> {
+        uploadExecutor.execute(() -> {
+            try {
+                String downloadUrl = CloudinaryUploadUtil.uploadDocument(resolver, uri, filename);
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (binding == null || !isAdded()) return;
-                    currentResumeUrl = downloadUri.toString();
+                    currentResumeUrl = downloadUrl;
                     currentStudent.resumeUrl = currentResumeUrl;
-
                     firestoreHelper.studentDoc(uid)
                             .set(Collections.singletonMap("resumeUrl", currentResumeUrl), SetOptions.merge())
                             .addOnSuccessListener(unused -> {
@@ -459,21 +539,27 @@ public class StudentProfileFragment extends Fragment {
                                 setLoading(false);
                                 binding.btnUploadResume.setEnabled(true);
                                 updateResumeStatusView();
-                                Toast.makeText(requireContext(), R.string.resume_uploaded, Toast.LENGTH_SHORT).show();
+                                updateIncompleteBanner(currentStudent);
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.resume_uploaded));
                             })
                             .addOnFailureListener(e -> {
                                 if (binding == null || !isAdded()) return;
                                 setLoading(false);
                                 binding.btnUploadResume.setEnabled(true);
-                                Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                             });
-                })
-                .addOnFailureListener(e -> {
+                });
+            } catch (Exception e) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (binding == null || !isAdded()) return;
                     setLoading(false);
                     binding.btnUploadResume.setEnabled(true);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    String msg = e.getMessage() != null ? e.getMessage() : getString(R.string.error_generic);
+                    SnackbarHelper.showLong(binding.getRoot(), msg);
                 });
+            }
+        });
     }
 
     private String getFileNameFromUri(Uri uri) {
@@ -498,42 +584,37 @@ public class StudentProfileFragment extends Fragment {
     private void handlePhotoSelected(@Nullable Uri uri) {
         if (uri == null || binding == null || !isAdded()) return;
         setLoading(true);
-        StorageReference photoRef = FirebaseStorage.getInstance()
-                .getReference()
-                .child("photos")
-                .child(uid)
-                .child("avatar.jpg");
+        android.content.ContentResolver resolver = requireContext().getContentResolver();
 
-        photoRef.putFile(uri)
-                .continueWithTask(task -> {
-                    if (!task.isSuccessful() && task.getException() != null) {
-                        throw task.getException();
-                    }
-                    return photoRef.getDownloadUrl();
-                })
-                .addOnSuccessListener(downloadUri -> {
+        uploadExecutor.execute(() -> {
+            try {
+                String base64 = ImageEncodingUtil.encodeImageToBase64(resolver, uri);
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (binding == null || !isAdded()) return;
-                    String url = downloadUri.toString();
                     firestoreHelper.userDoc(uid)
-                            .set(Collections.singletonMap("photoUrl", url), SetOptions.merge())
+                            .set(Collections.singletonMap("photoBase64", base64), SetOptions.merge())
                             .addOnSuccessListener(unused -> {
                                 if (binding == null || !isAdded()) return;
                                 setLoading(false);
-                                Glide.with(this).load(url).circleCrop()
-                                        .placeholder(R.drawable.ic_person).into(binding.ivProfilePicture);
-                                Toast.makeText(requireContext(), "Profile photo updated", Toast.LENGTH_SHORT).show();
+                                AvatarLoader.load(binding.ivProfilePicture, base64, null);
+                                SnackbarHelper.show(binding.getRoot(), "Profile photo updated");
                             })
                             .addOnFailureListener(e -> {
                                 if (binding == null || !isAdded()) return;
                                 setLoading(false);
-                                Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                             });
-                })
-                .addOnFailureListener(e -> {
+                });
+            } catch (Exception e) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
                     if (binding == null || !isAdded()) return;
                     setLoading(false);
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    SnackbarHelper.show(binding.getRoot(), "Could not process selected image.");
                 });
+            }
+        });
     }
 
     private void removeResume() {

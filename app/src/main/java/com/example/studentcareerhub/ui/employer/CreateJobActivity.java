@@ -79,8 +79,8 @@ public class CreateJobActivity extends AppCompatActivity {
     }
 
     private void setupToolbar() {
-        binding.toolbar.setTitle(R.string.post_job);
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        com.example.studentcareerhub.util.ToolbarHelper.setupSecondaryToolbar(
+                this, binding.toolbar, binding.getRoot(), getString(R.string.post_job));
     }
 
     private void setupCategoryDropdown() {
@@ -218,7 +218,8 @@ public class CreateJobActivity extends AppCompatActivity {
             valid = false;
         }
         if (selectedTags.isEmpty()) {
-            Toast.makeText(this, "Please select at least one schedule tag", Toast.LENGTH_SHORT).show();
+            com.example.studentcareerhub.util.SnackbarHelper.show(
+                    binding.getRoot(), "Please select at least one schedule tag");
             valid = false;
         }
         if (location.isEmpty()) {
@@ -253,7 +254,8 @@ public class CreateJobActivity extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     setLoading(false);
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 

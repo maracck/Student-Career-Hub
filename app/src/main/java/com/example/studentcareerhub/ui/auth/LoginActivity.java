@@ -17,7 +17,9 @@ import androidx.credentials.exceptions.GetCredentialException;
 
 import com.example.studentcareerhub.BuildConfig;
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.LoginActivityBinding;
+import com.example.studentcareerhub.ui.admin.AdminMainActivity;
 import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
 import com.example.studentcareerhub.ui.student.StudentMainActivity;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
@@ -38,7 +40,8 @@ public class LoginActivity extends AppCompatActivity {
     private static final String TAG = "LoginActivity";
 
     // Configured via WEB_CLIENT_ID in local.properties (gitignored)
-    // Leave empty ("") in local.properties to disable Google Sign-In until configured
+    // Leave empty ("") in local.properties to disable Google Sign-In until
+    // configured
     private static final String WEB_CLIENT_ID = BuildConfig.WEB_CLIENT_ID;
 
     private LoginActivityBinding binding;
@@ -71,21 +74,26 @@ public class LoginActivity extends AppCompatActivity {
         });
 
         // ── Navigation Links ──────────────────────────────────────────────
-        binding.tvRegister.setOnClickListener(v ->
-                startActivity(new Intent(LoginActivity.this, RegisterActivity.class)));
+        binding.tvRegister
+                .setOnClickListener(v -> startActivity(new Intent(LoginActivity.this, RegisterActivity.class)));
+
+        binding.btnAdminSignUp
+                .setOnClickListener(v -> startActivity(new Intent(LoginActivity.this, AdminRegisterActivity.class)));
 
         binding.tvForgotPassword.setOnClickListener(v -> handleForgotPassword());
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  Email / Password
+    // Email / Password
     // ─────────────────────────────────────────────────────────────────────────
 
     private void attemptEmailLogin() {
-        String email    = binding.etEmail.getText() != null
-                ? binding.etEmail.getText().toString().trim() : "";
+        String email = binding.etEmail.getText() != null
+                ? binding.etEmail.getText().toString().trim()
+                : "";
         String password = binding.etPassword.getText() != null
-                ? binding.etPassword.getText().toString().trim() : "";
+                ? binding.etPassword.getText().toString().trim()
+                : "";
 
         // Basic validation
         if (TextUtils.isEmpty(email)) {
@@ -105,21 +113,22 @@ public class LoginActivity extends AppCompatActivity {
         mAuth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
                     FirebaseUser user = authResult.getUser();
-                    if (user != null) fetchRoleAndRoute(user.getUid());
+                    if (user != null)
+                        fetchRoleAndRoute(user.getUid());
                 })
                 .addOnFailureListener(e -> {
                     setLoading(false);
                     Log.e(TAG, "Email sign-in failed: " + e.getMessage());
                     String msg = (e instanceof FirebaseAuthInvalidCredentialsException
                             || e instanceof FirebaseAuthInvalidUserException)
-                            ? "Sign-in failed: Incorrect Email/Password"
-                            : "Sign-in failed: " + e.getMessage();
+                                    ? "Sign-in failed: Incorrect Email/Password"
+                                    : "Sign-in failed: " + e.getMessage();
                     Snackbar.make(binding.getRoot(), msg, Snackbar.LENGTH_LONG).show();
                 });
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  Google Sign-In (Credential Manager)
+    // Google Sign-In (Credential Manager)
     // ─────────────────────────────────────────────────────────────────────────
 
     private void startGoogleSignIn() {
@@ -156,8 +165,7 @@ public class LoginActivity extends AppCompatActivity {
                                     Snackbar.LENGTH_LONG).show();
                         });
                     }
-                }
-        );
+                });
     }
 
     private void handleGoogleCredential(GetCredentialResponse result) {
@@ -173,16 +181,15 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
         try {
-            GoogleIdTokenCredential googleCredential =
-                    GoogleIdTokenCredential.createFrom(credential.getData());
-            AuthCredential firebaseCredential =
-                    GoogleAuthProvider.getCredential(googleCredential.getIdToken(), null);
+            GoogleIdTokenCredential googleCredential = GoogleIdTokenCredential.createFrom(credential.getData());
+            AuthCredential firebaseCredential = GoogleAuthProvider.getCredential(googleCredential.getIdToken(), null);
 
             mAuth.signInWithCredential(firebaseCredential)
                     .addOnSuccessListener(authResult -> {
                         FirebaseUser user = authResult.getUser();
                         if (user != null) {
-                            // New Google user: may not have a Firestore doc yet — fetchRoleAndRoute handles it
+                            // New Google user: may not have a Firestore doc yet — fetchRoleAndRoute handles
+                            // it
                             fetchRoleAndRoute(user.getUid());
                         }
                     })
@@ -196,12 +203,13 @@ public class LoginActivity extends AppCompatActivity {
         } catch (Exception e) {
             setLoading(false);
             Log.e(TAG, "Failed to parse Google credential: " + e.getMessage());
-            Toast.makeText(this, "Sign-in error. Please try again.", Toast.LENGTH_SHORT).show();
+            com.example.studentcareerhub.util.SnackbarHelper.show(
+                    binding.getRoot(), "Sign-in error. Please try again.");
         }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  Firestore Role Routing
+    // Firestore Role Routing
     // ─────────────────────────────────────────────────────────────────────────
 
     private void fetchRoleAndRoute(String uid) {
@@ -212,7 +220,9 @@ public class LoginActivity extends AppCompatActivity {
                     if (doc.exists()) {
                         com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                         String role = doc.getString("role");
-                        if ("EMPLOYER".equals(role)) {
+                        if (AppConstants.ROLE_ADMIN.equals(role)) {
+                            routeTo(AdminMainActivity.class);
+                        } else if (AppConstants.ROLE_EMPLOYER.equals(role)) {
                             routeTo(EmployerMainActivity.class);
                         } else {
                             routeTo(StudentMainActivity.class); // default to student
@@ -220,9 +230,8 @@ public class LoginActivity extends AppCompatActivity {
                     } else {
                         // No Firestore document — Google sign-in for first-time user
                         // Send to Register to pick a role
-                        Toast.makeText(this,
-                                "Please complete your registration.",
-                                Toast.LENGTH_SHORT).show();
+                        com.example.studentcareerhub.util.SnackbarHelper.show(
+                                binding.getRoot(), "Please complete your registration.");
                         routeTo(RegisterActivity.class);
                     }
                 })
@@ -235,12 +244,13 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  Forgot Password
+    // Forgot Password
     // ─────────────────────────────────────────────────────────────────────────
 
     private void handleForgotPassword() {
         String email = binding.etEmail.getText() != null
-                ? binding.etEmail.getText().toString().trim() : "";
+                ? binding.etEmail.getText().toString().trim()
+                : "";
 
         if (TextUtils.isEmpty(email)) {
             binding.tilEmail.setError("Enter your email first");
@@ -249,18 +259,16 @@ public class LoginActivity extends AppCompatActivity {
         binding.tilEmail.setError(null);
 
         mAuth.sendPasswordResetEmail(email)
-                .addOnSuccessListener(unused ->
-                        Snackbar.make(binding.getRoot(),
-                                "Password reset email sent to " + email,
-                                Snackbar.LENGTH_LONG).show())
-                .addOnFailureListener(e ->
-                        Snackbar.make(binding.getRoot(),
-                                "Failed to send reset email: " + e.getMessage(),
-                                Snackbar.LENGTH_LONG).show());
+                .addOnSuccessListener(unused -> Snackbar.make(binding.getRoot(),
+                        "Password reset email sent to " + email,
+                        Snackbar.LENGTH_LONG).show())
+                .addOnFailureListener(e -> Snackbar.make(binding.getRoot(),
+                        "Failed to send reset email: " + e.getMessage(),
+                        Snackbar.LENGTH_LONG).show());
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  Helpers
+    // Helpers
     // ─────────────────────────────────────────────────────────────────────────
 
     private void routeTo(Class<?> destination) {

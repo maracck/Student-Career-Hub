@@ -117,6 +117,9 @@ public class EmployerJobAdapter extends RecyclerView.Adapter<EmployerJobAdapter.
             tvApplicantCount.setText(applicantCount == 1
                     ? "1 applicant"
                     : applicantCount + " applicants");
+            tvApplicantCount.setOnClickListener(v -> {
+                if (listener != null) listener.onJobClick(job);
+            });
 
             btnCloseJob.setVisibility(isClosed ? View.GONE : View.VISIBLE);
             btnReopenJob.setVisibility(isClosed ? View.VISIBLE : View.GONE);

@@ -10,10 +10,11 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Conversation;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
+import com.example.studentcareerhub.util.AvatarLoader;
 import com.example.studentcareerhub.util.DateUtil;
 
 import java.util.ArrayList;
@@ -30,7 +31,7 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
     private List<Conversation> conversations = new ArrayList<>();
     private String currentUid;
     private final OnConversationClickListener listener;
-    private static final Map<String, String> avatarCache = new HashMap<>();
+    private static final Map<String, String[]> avatarCache = new HashMap<>();
 
     public ConversationAdapter(OnConversationClickListener listener) {
         this.listener = listener;
@@ -97,22 +98,28 @@ public class ConversationAdapter extends RecyclerView.Adapter<ConversationAdapte
             if (ivAvatar != null) {
                 ivAvatar.setImageResource(R.drawable.ic_person);
                 if (otherUid != null) {
-                    String cached = avatarCache.get(otherUid);
+                    String[] cached = avatarCache.get(otherUid);
                     if (cached != null) {
-                        if (!cached.isEmpty()) {
-                            Glide.with(itemView.getContext()).load(cached).circleCrop()
-                                    .placeholder(R.drawable.ic_person).into(ivAvatar);
-                        }
+                        AvatarLoader.load(ivAvatar, cached[0], cached[1]);
                     } else {
                         String targetUid = otherUid;
                         FirestoreHelper.getInstance().userDoc(targetUid).get()
                                 .addOnSuccessListener(doc -> {
-                                    String photo = doc.getString("photoUrl");
-                                    String val = !TextUtils.isEmpty(photo) ? photo : "";
-                                    avatarCache.put(targetUid, val);
-                                    if (!val.isEmpty()) {
-                                        Glide.with(itemView.getContext()).load(val).circleCrop()
-                                                .placeholder(R.drawable.ic_person).into(ivAvatar);
+                                    String base64 = doc.getString("photoBase64");
+                                    String photoUrl = doc.getString("photoUrl");
+                                    String role = doc.getString("role");
+                                    if (TextUtils.isEmpty(base64) && TextUtils.isEmpty(photoUrl)
+                                            && AppConstants.ROLE_EMPLOYER.equals(role)) {
+                                        FirestoreHelper.getInstance().employerDoc(targetUid).get()
+                                                .addOnSuccessListener(empDoc -> {
+                                                    String empBase64 = empDoc.getString("photoBase64");
+                                                    String logoUrl = empDoc.getString("logoUrl");
+                                                    avatarCache.put(targetUid, new String[]{empBase64, logoUrl});
+                                                    AvatarLoader.load(ivAvatar, empBase64, logoUrl);
+                                                });
+                                    } else {
+                                        avatarCache.put(targetUid, new String[]{base64, photoUrl});
+                                        AvatarLoader.load(ivAvatar, base64, photoUrl);
                                     }
                                 });
                     }

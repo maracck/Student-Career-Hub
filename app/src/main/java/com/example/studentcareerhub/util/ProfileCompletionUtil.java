@@ -19,13 +19,14 @@ public final class ProfileCompletionUtil {
 
     public static int getCompletionPercentage(Student student) {
         if (student == null) return 0;
-        int score = 0;
-        if (student.course != null && !student.course.trim().isEmpty()) score += 20;
-        if (student.yearLevel != null && !student.yearLevel.trim().isEmpty()) score += 20;
-        if (student.skills != null && !student.skills.isEmpty()) score += 20;
-        if (student.scheduleAvailable != null && !student.scheduleAvailable.isEmpty()) score += 20;
-        if (student.resumeUrl != null && !student.resumeUrl.trim().isEmpty()) score += 20;
-        return score;
+        int completed = 0;
+        if (student.school != null && !student.school.trim().isEmpty()) completed++;
+        if (student.course != null && !student.course.trim().isEmpty()) completed++;
+        if (student.yearLevel != null && !student.yearLevel.trim().isEmpty()) completed++;
+        if (student.skills != null && !student.skills.isEmpty()) completed++;
+        if (student.scheduleAvailable != null && !student.scheduleAvailable.isEmpty()) completed++;
+        if (student.resumeUrl != null && !student.resumeUrl.trim().isEmpty()) completed++;
+        return Math.round((completed * 100f) / 6f);
     }
 
     public static String getMissingFieldsMessage(Student student) {

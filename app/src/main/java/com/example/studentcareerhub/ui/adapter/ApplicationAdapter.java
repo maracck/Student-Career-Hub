@@ -110,6 +110,18 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
             btnWithdraw.setOnClickListener(v -> {
                 if (listener != null) listener.onWithdrawClick(app);
             });
+
+            itemView.setOnClickListener(v -> {
+                if (app.jobId != null && !app.jobId.trim().isEmpty()) {
+                    android.content.Intent intent = new android.content.Intent(
+                            itemView.getContext(),
+                            com.example.studentcareerhub.ui.student.JobDetailActivity.class);
+                    intent.putExtra(
+                            com.example.studentcareerhub.ui.student.JobDetailActivity.EXTRA_JOB_ID,
+                            app.jobId);
+                    itemView.getContext().startActivity(intent);
+                }
+            });
         }
 
         private String statusLabel(String status) {
@@ -118,7 +130,7 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
                 case AppConstants.STATUS_VIEWED:   return "Viewed";
                 case AppConstants.STATUS_ACCEPTED: return "Interview";
                 case AppConstants.STATUS_REJECTED: return "Rejected";
-                case AppConstants.STATUS_HIRED:    return "Hired 🎉";
+                case AppConstants.STATUS_HIRED:    return "Hired";
                 default: return status;
             }
         }

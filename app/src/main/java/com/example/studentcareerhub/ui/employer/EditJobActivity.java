@@ -81,8 +81,8 @@ public class EditJobActivity extends AppCompatActivity {
     }
 
     private void setupToolbarAndButton() {
-        binding.toolbar.setTitle(R.string.edit_job);
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        com.example.studentcareerhub.util.ToolbarHelper.setupSecondaryToolbar(
+                this, binding.toolbar, binding.getRoot(), getString(R.string.edit_job));
         binding.btnSubmitJob.setText("Save Changes");
     }
 
@@ -200,7 +200,8 @@ public class EditJobActivity extends AppCompatActivity {
             valid = false;
         }
         if (selectedTags.isEmpty()) {
-            Toast.makeText(this, "Please select at least one schedule tag", Toast.LENGTH_SHORT).show();
+            com.example.studentcareerhub.util.SnackbarHelper.show(
+                    binding.getRoot(), "Please select at least one schedule tag");
             valid = false;
         }
         if (location.isEmpty()) {
@@ -230,7 +231,8 @@ public class EditJobActivity extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     setLoading(false);
-                    Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 

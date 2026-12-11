@@ -3,11 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
+        android:name=".StudentCareerHubApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -30,6 +32,15 @@
         <activity android:name=".ui.common.OnboardingActivity" android:exported="false" />
         <activity android:name=".ui.auth.LoginActivity" android:exported="false" />
         <activity android:name=".ui.auth.RegisterActivity" android:exported="false" />
+        <activity
+            android:name=".ui.auth.AdminRegisterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.auth.AccountCreatedActivity" android:exported="false" />
+
+        <!-- Admin -->
+        <activity android:name=".ui.admin.AdminMainActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminVerificationDetailActivity" android:exported="false" />
 
         <!-- Student main -->
         <activity android:name=".ui.student.StudentMainActivity" android:exported="false" />
@@ -54,10 +65,10 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Google Maps SDK API Key (injected from local.properties) -->
+        <!-- Default FCM notification channel -->
         <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" />
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="channel_applications" />
 
         <!-- Firebase Cloud Messaging -->
         <service

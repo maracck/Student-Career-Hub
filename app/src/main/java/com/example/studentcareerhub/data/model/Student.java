@@ -6,6 +6,7 @@ import java.util.List;
 public class Student {
     @DocumentId
     public String uid;
+    public String school;
     public String course;
     public String yearLevel;
     public List<String> skills;

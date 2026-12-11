@@ -76,6 +76,7 @@ public final class NotificationHelper {
                 .setContentTitle(title != null ? title : context.getString(R.string.app_name))
                 .setContentText(body != null ? body : "")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent);
 

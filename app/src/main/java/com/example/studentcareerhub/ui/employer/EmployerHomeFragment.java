@@ -62,11 +62,17 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
         loadDashboardData();
     }
 
+    private boolean hasLoadedOnce = false;
+
     private void loadDashboardData() {
         String uid = FirestoreHelper.getInstance().getCurrentUid();
         if (uid == null || binding == null) return;
 
-        binding.progressBar.setVisibility(View.VISIBLE);
+        if (!hasLoadedOnce) {
+            com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvEmployerJobs, 3);
+        } else {
+            binding.progressBar.setVisibility(View.VISIBLE);
+        }
         pendingQueries = 2;
 
         FirestoreHelper.getInstance().jobsCol()
@@ -92,6 +98,8 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
                         return b.createdAt.compareTo(a.createdAt);
                     });
 
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvEmployerJobs);
                     binding.tvStatActiveJobs.setText(String.valueOf(activeCount));
                     adapter.setJobs(jobs);
 
@@ -102,7 +110,10 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
                 })
                 .addOnFailureListener(e -> {
                     if (binding == null || !isAdded()) return;
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    hasLoadedOnce = true;
+                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvEmployerJobs);
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic));
                     onQueryFinished();
                 });
 
@@ -195,13 +206,15 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
         FirestoreHelper.getInstance().jobDoc(job.jobId)
                 .update("status", status)
                 .addOnSuccessListener(unused -> {
-                    if (!isAdded()) return;
-                    Toast.makeText(requireContext(), messageResId, Toast.LENGTH_SHORT).show();
+                    if (!isAdded() || binding == null) return;
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(messageResId));
                     loadDashboardData();
                 })
                 .addOnFailureListener(e -> {
-                    if (!isAdded()) return;
-                    Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                    if (!isAdded() || binding == null) return;
+                    com.example.studentcareerhub.util.SnackbarHelper.show(
+                            binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 

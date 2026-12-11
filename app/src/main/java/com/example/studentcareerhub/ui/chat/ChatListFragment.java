@@ -2,10 +2,10 @@ package com.example.studentcareerhub.ui.chat;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -17,18 +17,30 @@ import com.example.studentcareerhub.data.model.Conversation;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentChatListBinding;
 import com.example.studentcareerhub.ui.adapter.ConversationAdapter;
+import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
+import com.example.studentcareerhub.util.SkeletonHelper;
+import com.example.studentcareerhub.util.SnackbarHelper;
+import com.google.android.material.chip.Chip;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ChatListFragment extends Fragment implements ConversationAdapter.OnConversationClickListener {
+
+    private static final String FILTER_ALL = "__ALL__";
 
     private FragmentChatListBinding binding;
     private ConversationAdapter adapter;
     private ListenerRegistration listenerRegistration;
+    private final List<Conversation> allConversations = new ArrayList<>();
+    private String selectedJobFilter = FILTER_ALL;
+    private boolean isEmployer = false;
+    private boolean hasLoadedOnce = false;
 
     @Nullable
     @Override
@@ -41,6 +53,8 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+
+        isEmployer = getActivity() instanceof EmployerMainActivity;
 
         adapter = new ConversationAdapter(this);
         binding.rvConversations.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -59,35 +73,113 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
         String uid = FirestoreHelper.getInstance().getCurrentUid();
         if (uid == null) return;
 
-        binding.progressBar.setVisibility(View.VISIBLE);
+        if (!hasLoadedOnce) {
+            SkeletonHelper.show(binding.rvConversations, 4);
+        } else {
+            binding.progressBar.setVisibility(View.VISIBLE);
+        }
 
         listenerRegistration = FirestoreHelper.getInstance().conversationsCol()
                 .whereArrayContains("participants", uid)
                 .orderBy("lastTimestamp", Query.Direction.DESCENDING)
                 .addSnapshotListener((snapshots, e) -> {
                     if (binding == null || !isAdded()) return;
+                    hasLoadedOnce = true;
+                    SkeletonHelper.hide(binding.rvConversations);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
 
                     if (e != null || snapshots == null) {
-                        Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
+                        SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                         return;
                     }
 
-                    List<Conversation> conversations = new ArrayList<>();
+                    allConversations.clear();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
                         Conversation conv = doc.toObject(Conversation.class);
                         if (conv != null) {
                             conv.conversationId = doc.getId();
-                            conversations.add(conv);
+                            allConversations.add(conv);
                         }
                     }
 
-                    adapter.setConversations(conversations, uid);
-                    boolean isEmpty = conversations.isEmpty();
-                    binding.tvEmpty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-                    binding.rvConversations.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+                    if (isEmployer) {
+                        rebuildJobFilterChips();
+                    } else {
+                        binding.hsvJobFilters.setVisibility(View.GONE);
+                    }
+                    applyJobFilter(uid);
                 });
+    }
+
+    private void rebuildJobFilterChips() {
+        if (binding == null || !isAdded()) return;
+        Map<String, String> jobMap = new LinkedHashMap<>();
+        for (Conversation conv : allConversations) {
+            if (!TextUtils.isEmpty(conv.jobId)) {
+                String label = !TextUtils.isEmpty(conv.jobTitle) ? conv.jobTitle : "Job";
+                jobMap.putIfAbsent(conv.jobId, label);
+            }
+        }
+
+        if (jobMap.isEmpty()) {
+            binding.hsvJobFilters.setVisibility(View.GONE);
+            selectedJobFilter = FILTER_ALL;
+            return;
+        }
+
+        binding.hsvJobFilters.setVisibility(View.VISIBLE);
+        binding.cgJobFilters.setOnCheckedStateChangeListener(null);
+        binding.cgJobFilters.removeAllViews();
+
+        if (!FILTER_ALL.equals(selectedJobFilter) && !jobMap.containsKey(selectedJobFilter)) {
+            selectedJobFilter = FILTER_ALL;
+        }
+
+        Chip allChip = createFilterChip("All", FILTER_ALL);
+        allChip.setChecked(FILTER_ALL.equals(selectedJobFilter));
+        binding.cgJobFilters.addView(allChip);
+
+        for (Map.Entry<String, String> entry : jobMap.entrySet()) {
+            Chip chip = createFilterChip(entry.getValue(), entry.getKey());
+            chip.setChecked(entry.getKey().equals(selectedJobFilter));
+            binding.cgJobFilters.addView(chip);
+        }
+
+        binding.cgJobFilters.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) return;
+            Chip checked = group.findViewById(checkedIds.get(0));
+            if (checked != null && checked.getTag() instanceof String) {
+                selectedJobFilter = (String) checked.getTag();
+                String uid = FirestoreHelper.getInstance().getCurrentUid();
+                if (uid != null) {
+                    applyJobFilter(uid);
+                }
+            }
+        });
+    }
+
+    private Chip createFilterChip(String text, String tag) {
+        Chip chip = new Chip(requireContext());
+        chip.setId(View.generateViewId());
+        chip.setText(text);
+        chip.setTag(tag);
+        chip.setCheckable(true);
+        return chip;
+    }
+
+    private void applyJobFilter(String uid) {
+        if (binding == null) return;
+        List<Conversation> filtered = new ArrayList<>();
+        for (Conversation conv : allConversations) {
+            if (FILTER_ALL.equals(selectedJobFilter) || selectedJobFilter.equals(conv.jobId)) {
+                filtered.add(conv);
+            }
+        }
+        adapter.setConversations(filtered, uid);
+        boolean isEmpty = filtered.isEmpty();
+        binding.tvEmpty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        binding.rvConversations.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
     }
 
     @Override
@@ -95,7 +187,6 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
         if (!isAdded() || conversation == null || conversation.conversationId == null) return;
         Intent intent = new Intent(requireContext(), ChatActivity.class);
         intent.putExtra(ChatActivity.EXTRA_CONVERSATION_ID, conversation.conversationId);
-        // Pass the other party's name as the chat title
         String uid = FirestoreHelper.getInstance().getCurrentUid();
         String otherName = conversation.getOtherPartyName(uid);
         intent.putExtra(ChatActivity.EXTRA_CHAT_TITLE,

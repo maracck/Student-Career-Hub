@@ -11,8 +11,9 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-def mapsApiKey = localProperties.getProperty('MAPS_API_KEY', '').trim()
 def webClientId = localProperties.getProperty('WEB_CLIENT_ID', '').trim().replace('"', '\\"')
+def cloudinaryCloudName = localProperties.getProperty('CLOUDINARY_CLOUD_NAME', '').trim().replace('"', '\\"')
+def cloudinaryUploadPreset = localProperties.getProperty('CLOUDINARY_UPLOAD_PRESET', '').trim().replace('"', '\\"')
 
 android {
     namespace 'com.example.studentcareerhub'
@@ -27,13 +28,24 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
         buildConfigField "String", "WEB_CLIENT_ID", "\"${webClientId}\""
+        buildConfigField "String", "CARTO_API_KEY", "\"${localProperties.getProperty('CARTO_API_KEY', '')}\""
+        buildConfigField "String", "CLOUDINARY_CLOUD_NAME", "\"${cloudinaryCloudName}\""
+        buildConfigField "String", "CLOUDINARY_UPLOAD_PRESET", "\"${cloudinaryUploadPreset}\""
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file("../studentcareerhub-debug.jks")
+            storePassword "android"
+            keyAlias "debugkey"
+            keyPassword "android"
+        }
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -63,9 +75,9 @@ dependencies {
     implementation platform(libs.firebase.bom)
     implementation libs.firebase.auth
     implementation libs.firebase.firestore
-    implementation libs.firebase.storage
     implementation libs.firebase.messaging
     implementation 'com.google.firebase:firebase-analytics'
+    implementation libs.okhttp
 
     // Room Database
     implementation libs.room.runtime
@@ -79,16 +91,12 @@ dependencies {
     implementation libs.lifecycle.viewmodel
     implementation libs.lifecycle.livedata
 
-    // Retrofit & Gson
-    implementation libs.retrofit
-    implementation libs.retrofit.gson
-
     // Glide (Image Loading)
     implementation libs.glide
     annotationProcessor libs.glide.compiler
 
-    // Google Maps SDK
-    implementation libs.play.services.maps
+    // OpenStreetMap (OSMDroid)
+    implementation libs.osmdroid.android
 
     // Testing
     testImplementation libs.junit
