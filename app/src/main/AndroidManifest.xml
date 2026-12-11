@@ -32,7 +32,10 @@
         <activity android:name=".ui.common.OnboardingActivity" android:exported="false" />
         <activity android:name=".ui.auth.LoginActivity" android:exported="false" />
         <activity android:name=".ui.auth.RegisterActivity" android:exported="false" />
-        <activity android:name=".ui.auth.AdminRegisterActivity" android:exported="false" />
+        <activity
+            android:name=".ui.auth.AdminRegisterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.auth.AccountCreatedActivity" android:exported="false" />
 
         <!-- Admin -->

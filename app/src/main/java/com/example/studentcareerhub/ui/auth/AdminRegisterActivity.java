@@ -5,6 +5,9 @@ import android.os.Bundle;
 import android.text.TextUtils;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
@@ -38,11 +41,23 @@ public class AdminRegisterActivity extends AppCompatActivity {
 
         ToolbarHelper.setupSecondaryToolbar(
                 this, binding.toolbar, binding.getRoot(), getString(R.string.admin_register_title));
+        applyKeyboardInsets();
 
         mAuth = FirebaseAuth.getInstance();
         mFirestore = FirebaseFirestore.getInstance();
 
         binding.btnCreateAdmin.setOnClickListener(v -> attemptAdminRegister());
+    }
+
+    private void applyKeyboardInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView, (v, windowInsets) -> {
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            int extraBottom = Math.max(0, ime.bottom - bars.bottom);
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), extraBottom);
+            return windowInsets;
+        });
+        ViewCompat.requestApplyInsets(binding.scrollView);
     }
 
     private void attemptAdminRegister() {
