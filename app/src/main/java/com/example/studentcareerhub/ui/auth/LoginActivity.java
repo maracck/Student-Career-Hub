@@ -17,7 +17,9 @@ import androidx.credentials.exceptions.GetCredentialException;
 
 import com.example.studentcareerhub.BuildConfig;
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.LoginActivityBinding;
+import com.example.studentcareerhub.ui.admin.AdminMainActivity;
 import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
 import com.example.studentcareerhub.ui.student.StudentMainActivity;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
@@ -74,6 +76,9 @@ public class LoginActivity extends AppCompatActivity {
         // ── Navigation Links ──────────────────────────────────────────────
         binding.tvRegister
                 .setOnClickListener(v -> startActivity(new Intent(LoginActivity.this, RegisterActivity.class)));
+
+        binding.btnAdminSignUp
+                .setOnClickListener(v -> startActivity(new Intent(LoginActivity.this, AdminRegisterActivity.class)));
 
         binding.tvForgotPassword.setOnClickListener(v -> handleForgotPassword());
     }
@@ -215,7 +220,9 @@ public class LoginActivity extends AppCompatActivity {
                     if (doc.exists()) {
                         com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                         String role = doc.getString("role");
-                        if ("EMPLOYER".equals(role)) {
+                        if (AppConstants.ROLE_ADMIN.equals(role)) {
+                            routeTo(AdminMainActivity.class);
+                        } else if (AppConstants.ROLE_EMPLOYER.equals(role)) {
                             routeTo(EmployerMainActivity.class);
                         } else {
                             routeTo(StudentMainActivity.class); // default to student

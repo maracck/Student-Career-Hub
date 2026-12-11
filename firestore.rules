@@ -9,10 +9,37 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    // User profiles: readable by signed-in users (for names/avatars), writable only by owner
+    function isAdmin() {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'ADMIN';
+    }
+
+    // Admin invite codes: individual code lookup allowed for registration; only admins can create/list/delete
+    match /adminInvites/{code} {
+      allow get: if true;
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.get('active', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'usedBy', 'usedAt'])
+      );
+    }
+
+    // User profiles: readable by signed-in users; role protected on create and immutable on update
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create, update, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && (
+        request.resource.data.role in ['STUDENT', 'EMPLOYER']
+        || (
+          request.resource.data.role == 'ADMIN'
+          && request.resource.data.inviteCode is string
+          && exists(/databases/$(database)/documents/adminInvites/$(request.resource.data.inviteCode))
+          && get(/databases/$(database)/documents/adminInvites/$(request.resource.data.inviteCode)).data.get('active', false) == true
+        )
+      );
+      allow update: if isOwner(uid)
+        && request.resource.data.get('role', '') == resource.data.get('role', '');
+      allow delete: if isOwner(uid);
     }
 
     // Student profiles: readable by signed-in users (for employers viewing applicants), writable only by owner
@@ -21,12 +48,23 @@ service cloud.firestore {
       allow create, update, delete: if isOwner(uid);
     }
 
-    // Employer profiles: readable by signed-in users, writable only by owner (cannot self-verify)
+    // Employer profiles: readable by signed-in users, writable by owner (cannot self-verify) or admin
     match /employers/{uid} {
       allow read: if isSignedIn();
-      allow create: if isOwner(uid) && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false);
-      allow update: if isOwner(uid) && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == resource.data.isVerified);
-      allow delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false)
+        && request.resource.data.get('verificationStatus', 'UNVERIFIED') == 'UNVERIFIED';
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == resource.data.isVerified)
+        && request.resource.data.get('verificationStatus', 'UNVERIFIED') in ['UNVERIFIED', 'PENDING']
+      );
+      allow delete: if isOwner(uid) || isAdmin();
+
+      match /verificationHistory/{entryId} {
+        allow read: if isAdmin() || isOwner(uid);
+        allow create: if isAdmin();
+      }
     }
 
     // Job postings: readable by signed-in users, writable only by the owning employer

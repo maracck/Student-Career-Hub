@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/admin_nav_graph"
+    app:startDestination="@id/nav_admin_dashboard">
+
+    <fragment
+        android:id="@+id/nav_admin_dashboard"
+        android:name="com.example.studentcareerhub.ui.admin.AdminDashboardFragment"
+        android:label="@string/admin_tab_dashboard"
+        tools:layout="@layout/fragment_admin_dashboard" />
+
+    <fragment
+        android:id="@+id/nav_admin_verifications"
+        android:name="com.example.studentcareerhub.ui.admin.AdminVerificationsFragment"
+        android:label="@string/admin_tab_verifications"
+        tools:layout="@layout/fragment_admin_verifications" />
+
+    <fragment
+        android:id="@+id/nav_admin_account"
+        android:name="com.example.studentcareerhub.ui.admin.AdminAccountFragment"
+        android:label="@string/admin_tab_account"
+        tools:layout="@layout/fragment_admin_account" />
+
+</navigation>

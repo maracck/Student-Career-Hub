@@ -8,6 +8,8 @@ import android.os.Looper;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.ui.admin.AdminMainActivity;
 import com.example.studentcareerhub.ui.auth.LoginActivity;
 import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
 import com.example.studentcareerhub.ui.student.StudentMainActivity;
@@ -43,9 +45,11 @@ public class SplashActivity extends AppCompatActivity {
                         if (documentSnapshot.exists()) {
                             com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
                             String role = documentSnapshot.getString("role");
-                            if ("STUDENT".equals(role)) {
+                            if (AppConstants.ROLE_ADMIN.equals(role)) {
+                                routeTo(AdminMainActivity.class);
+                            } else if (AppConstants.ROLE_STUDENT.equals(role)) {
                                 routeTo(StudentMainActivity.class);
-                            } else if ("EMPLOYER".equals(role)) {
+                            } else if (AppConstants.ROLE_EMPLOYER.equals(role)) {
                                 routeTo(EmployerMainActivity.class);
                             } else {
                                 // Default fallback if role is unrecognized

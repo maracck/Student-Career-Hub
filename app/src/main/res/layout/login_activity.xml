@@ -234,6 +234,18 @@
                     android:clickable="true"
                     android:focusable="true" />
 
+                <!-- Separate Admin Sign Up button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAdminSignUp"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/admin_sign_up_button"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

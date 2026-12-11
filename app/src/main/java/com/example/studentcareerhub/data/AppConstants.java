@@ -107,15 +107,24 @@ public final class AppConstants {
     // ── User Roles ──
     public static final String ROLE_STUDENT  = "STUDENT";
     public static final String ROLE_EMPLOYER = "EMPLOYER";
+    public static final String ROLE_ADMIN    = "ADMIN";
+
+    // ── Employer Verification Statuses ──
+    public static final String VERIFICATION_UNVERIFIED = "UNVERIFIED";
+    public static final String VERIFICATION_PENDING    = "PENDING";
+    public static final String VERIFICATION_VERIFIED   = "VERIFIED";
+    public static final String VERIFICATION_REJECTED   = "REJECTED";
 
     // ── Firestore Collections ──
-    public static final String COL_USERS         = "users";
-    public static final String COL_STUDENTS      = "students";
-    public static final String COL_EMPLOYERS     = "employers";
-    public static final String COL_JOBS          = "jobs";
-    public static final String COL_APPLICATIONS  = "applications";
-    public static final String COL_CONVERSATIONS = "conversations";
-    public static final String COL_NOTIFICATIONS = "notifications";
+    public static final String COL_USERS                = "users";
+    public static final String COL_STUDENTS             = "students";
+    public static final String COL_EMPLOYERS            = "employers";
+    public static final String COL_JOBS                 = "jobs";
+    public static final String COL_APPLICATIONS         = "applications";
+    public static final String COL_CONVERSATIONS        = "conversations";
+    public static final String COL_NOTIFICATIONS        = "notifications";
+    public static final String COL_ADMIN_INVITES        = "adminInvites";
+    public static final String COL_VERIFICATION_HISTORY = "verificationHistory";
 
     // ── Map Defaults (Daet, Camarines Norte) ──
     public static final double DEFAULT_LAT = 14.1122;
