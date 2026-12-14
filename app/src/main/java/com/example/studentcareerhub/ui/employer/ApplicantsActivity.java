@@ -16,6 +16,7 @@ import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.ActivityApplicantsBinding;
 import com.example.studentcareerhub.ui.adapter.ApplicantAdapter;
+import com.example.studentcareerhub.util.AuthHelper;
 import com.example.studentcareerhub.util.ConversationHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -75,10 +76,17 @@ public class ApplicantsActivity extends AppCompatActivity implements ApplicantAd
 
     private void loadApplicants() {
         if (jobId == null) return;
+        String uid = AuthHelper.getCurrentUid();
+        if (uid == null) {
+            com.example.studentcareerhub.util.SnackbarHelper.show(
+                    binding.getRoot(), getString(R.string.error_generic));
+            return;
+        }
         binding.progressBar.setVisibility(View.VISIBLE);
 
         FirestoreHelper.getInstance().applicationsCol()
                 .whereEqualTo("jobId", jobId)
+                .whereEqualTo("employerId", uid)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     binding.progressBar.setVisibility(View.GONE);
