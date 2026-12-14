@@ -100,6 +100,7 @@ public class AdminFeedbackFragment extends Fragment {
     }
 
     private void loadFeedback() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         FirestoreHelper firestoreHelper = FirestoreHelper.getInstance();
         Task<QuerySnapshot> usersTask = firestoreHelper.usersCol().get();
@@ -107,13 +108,13 @@ public class AdminFeedbackFragment extends Fragment {
 
         Tasks.whenAllComplete(usersTask, problemsTask)
                 .addOnSuccessListener(tasks -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
 
                     userNamesByUid.clear();
                     if (usersTask.isSuccessful() && usersTask.getResult() != null) {
                         for (DocumentSnapshot doc : usersTask.getResult().getDocuments()) {
-                            User user = doc.toObject(User.class);
+                            User user = FirestoreHelper.safeToObject(doc, User.class);
                             if (user != null && !TextUtils.isEmpty(user.name)) {
                                 userNamesByUid.put(doc.getId(), user.name.trim());
                             }
@@ -123,9 +124,11 @@ public class AdminFeedbackFragment extends Fragment {
                     allFeedbackItems.clear();
                     if (problemsTask.isSuccessful() && problemsTask.getResult() != null) {
                         for (DocumentSnapshot doc : problemsTask.getResult().getDocuments()) {
-                            Problem problem = doc.toObject(Problem.class);
+                            Problem problem = FirestoreHelper.safeProblemFromSnapshot(doc);
                             if (problem == null) continue;
-                            problem.problemId = doc.getId();
+                            if (TextUtils.isEmpty(problem.problemId)) {
+                                problem.problemId = doc.getId();
+                            }
                             if (isFeedbackEntry(problem)) {
                                 allFeedbackItems.add(problem);
                             }
@@ -140,7 +143,7 @@ public class AdminFeedbackFragment extends Fragment {
                     applyFilter();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.show(binding.getRoot(), "Failed to load feedback inbox.");
                 });
@@ -182,7 +185,7 @@ public class AdminFeedbackFragment extends Fragment {
 
                     StringBuilder thread = new StringBuilder();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        ProblemMessage msg = doc.toObject(ProblemMessage.class);
+                        ProblemMessage msg = FirestoreHelper.safeToObject(doc, ProblemMessage.class);
                         if (msg == null) continue;
                         if (thread.length() > 0) thread.append("\n\n");
                         String sender = !TextUtils.isEmpty(msg.senderName)
@@ -239,9 +242,8 @@ public class AdminFeedbackFragment extends Fragment {
                     dialog.show();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding != null) {
-                        SnackbarHelper.show(binding.getRoot(), "Failed to load feedback thread.");
-                    }
+                    if (!isAdded() || binding == null) return;
+                    SnackbarHelper.show(binding.getRoot(), "Failed to load feedback thread.");
                 });
     }
 
@@ -295,12 +297,12 @@ public class AdminFeedbackFragment extends Fragment {
 
         batch.commit()
                 .addOnSuccessListener(unused -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.show(binding.getRoot(), "Feedback updated.");
                     loadFeedback();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.showLong(binding.getRoot(), "Update failed: " + e.getMessage());
                 });
     }
@@ -375,12 +377,12 @@ public class AdminFeedbackFragment extends Fragment {
 
         batch.commit()
                 .addOnSuccessListener(unused -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.show(binding.getRoot(), "Feedback saved.");
                     loadFeedback();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.showLong(binding.getRoot(), "Failed to save feedback: " + e.getMessage());
                 });
     }

@@ -204,12 +204,16 @@ public class ApplyJobActivity extends AppCompatActivity {
 
                     studentApplications.clear();
                     List<Application> sameJobApps = new ArrayList<>();
+                    Date now = new Date();
                     if (appsTask.isSuccessful() && appsTask.getResult() != null) {
                         for (DocumentSnapshot doc : appsTask.getResult().getDocuments()) {
                             Application app = doc.toObject(Application.class);
                             if (app != null) {
                                 app.applicationId = doc.getId();
                                 studentApplications.add(app);
+                                if (AppConstants.STATUS_OFFERED.equals(app.status) && app.isOfferExpired(now)) {
+                                    ApplicationService.getInstance().expireOfferIfPast(app);
+                                }
                                 if (currentJob.jobId.equals(app.jobId)) {
                                     sameJobApps.add(app);
                                 }

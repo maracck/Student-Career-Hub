@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Problem;
+import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 import java.util.Date;
@@ -39,10 +40,13 @@ public class ProblemThreadItem {
 
     @NonNull
     public static ProblemThreadItem fromSnapshot(@NonNull DocumentSnapshot snapshot) {
-        Problem problem = snapshot.toObject(Problem.class);
+        Problem problem = FirestoreHelper.safeProblemFromSnapshot(snapshot);
         ProblemThreadItem item = new ProblemThreadItem();
         item.problemId = snapshot.getId();
         if (problem != null) {
+            if (!isBlank(problem.problemId)) {
+                item.problemId = problem.problemId;
+            }
             item.reporterId = problem.reporterId;
             item.reporterRole = problem.reporterRole;
             item.applicationId = problem.applicationId;
@@ -52,16 +56,27 @@ public class ProblemThreadItem {
             item.status = isBlank(problem.status) ? AppConstants.TICKET_STATUS_OPEN : problem.status;
             item.createdAt = problem.createdAt;
             item.updatedAt = problem.updatedAt;
+        } else {
+            item.reporterId = FirestoreHelper.safeGetString(snapshot, "reporterId");
+            item.reporterRole = FirestoreHelper.safeGetString(snapshot, "reporterRole");
+            item.applicationId = FirestoreHelper.safeGetString(snapshot, "applicationId");
+            item.jobId = FirestoreHelper.safeGetString(snapshot, "jobId");
+            item.applicationStatusSnapshot = FirestoreHelper.safeGetString(snapshot, "applicationStatusSnapshot");
+            item.category = FirestoreHelper.safeGetString(snapshot, "category");
+            String rawStatus = FirestoreHelper.safeGetString(snapshot, "status");
+            item.status = isBlank(rawStatus) ? AppConstants.TICKET_STATUS_OPEN : rawStatus;
+            item.createdAt = FirestoreHelper.safeGetDate(snapshot, "createdAt");
+            item.updatedAt = FirestoreHelper.safeGetDate(snapshot, "updatedAt");
         }
-        item.reporterName = snapshot.getString("reporterName");
-        item.reporterEmail = snapshot.getString("reporterEmail");
-        item.jobTitle = snapshot.getString("jobTitle");
-        item.counterpartyId = snapshot.getString("counterpartyId");
-        item.counterpartyName = snapshot.getString("counterpartyName");
-        item.assignedAdminId = snapshot.getString("assignedAdminId");
-        item.assignedAdminName = snapshot.getString("assignedAdminName");
-        item.resolutionNote = snapshot.getString("resolutionNote");
-        item.latestMessagePreview = snapshot.getString("latestMessagePreview");
+        item.reporterName = FirestoreHelper.safeGetString(snapshot, "reporterName");
+        item.reporterEmail = FirestoreHelper.safeGetString(snapshot, "reporterEmail");
+        item.jobTitle = FirestoreHelper.safeGetString(snapshot, "jobTitle");
+        item.counterpartyId = FirestoreHelper.safeGetString(snapshot, "counterpartyId");
+        item.counterpartyName = FirestoreHelper.safeGetString(snapshot, "counterpartyName");
+        item.assignedAdminId = FirestoreHelper.safeGetString(snapshot, "assignedAdminId");
+        item.assignedAdminName = FirestoreHelper.safeGetString(snapshot, "assignedAdminName");
+        item.resolutionNote = FirestoreHelper.safeGetString(snapshot, "resolutionNote");
+        item.latestMessagePreview = FirestoreHelper.safeGetString(snapshot, "latestMessagePreview");
         return item;
     }
 

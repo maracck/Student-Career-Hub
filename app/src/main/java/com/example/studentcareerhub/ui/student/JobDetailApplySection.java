@@ -217,19 +217,23 @@ public class JobDetailApplySection {
                     if (currentJob == null || !targetJobId.equals(currentJob.jobId)) return;
 
                     List<Application> existingApplications = new ArrayList<>();
+                    Date now = new Date();
                     if (query != null) {
                         for (DocumentSnapshot doc : query.getDocuments()) {
                             Application app = doc.toObject(Application.class);
                             if (app != null) {
                                 app.applicationId = doc.getId();
                                 existingApplications.add(app);
+                                if (AppConstants.STATUS_OFFERED.equals(app.status) && app.isOfferExpired(now)) {
+                                    ApplicationService.getInstance().expireOfferIfPast(app);
+                                }
                             }
                         }
                     }
 
                     ApplicationService.ReapplyEligibility eligibility =
                             ApplicationService.evaluateReapplyEligibility(
-                                    existingApplications, currentJob, new Date());
+                                    existingApplications, currentJob, now);
 
                     if (!eligibility.allowed) {
                         binding.btnApply.setEnabled(false);

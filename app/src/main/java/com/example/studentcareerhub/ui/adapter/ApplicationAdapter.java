@@ -151,6 +151,9 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
         }
 
         private int statusColor(View view, String status) {
+            if (status == null) {
+                return ContextCompat.getColor(view.getContext(), R.color.text_placeholder);
+            }
             switch (status) {
                 case AppConstants.STATUS_UNDER_REVIEW:
                 case AppConstants.STATUS_VIEWED:

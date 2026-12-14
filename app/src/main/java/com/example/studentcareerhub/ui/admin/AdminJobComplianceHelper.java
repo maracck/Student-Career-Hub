@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Job;
 import com.example.studentcareerhub.data.model.Student;
+import com.example.studentcareerhub.service.schedule.MinorSafeguardChecker;
 import com.example.studentcareerhub.util.DateUtil;
 import com.google.firebase.Timestamp;
 
@@ -243,15 +244,16 @@ public final class AdminJobComplianceHelper {
     public static ComplianceReport evaluateJobCompliance(@NonNull Job job) {
         ComplianceReport report = new ComplianceReport();
 
+        boolean isOjt = AppConstants.JOB_TYPE_OJT.equals(job.jobType);
         if (isBlank(job.title)) report.missingRequiredFields.add("Job title");
         if (isBlank(job.description)) report.missingRequiredFields.add("Job description");
         if (isBlank(job.category)) report.missingRequiredFields.add("Category");
         if (isBlank(job.jobType)) report.missingRequiredFields.add("Job type");
-        if (isBlank(job.payType)) report.missingRequiredFields.add("Pay type");
+        if (!isOjt && isBlank(job.payType)) report.missingRequiredFields.add("Pay type");
         if (isBlank(job.location)) report.missingRequiredFields.add("Location");
         if (isBlank(job.qualifications)) report.missingRequiredFields.add("Qualifications");
         if (isBlank(job.responsibilities)) report.missingRequiredFields.add("Responsibilities");
-        if (isBlank(job.region)) report.missingRequiredFields.add("Region");
+        if (!isOjt && isBlank(job.region)) report.missingRequiredFields.add("Region");
         if (job.workDays == null || job.workDays.isEmpty()) report.missingRequiredFields.add("Work days");
         if (parseTimeMinutes(job.startTime) < 0) report.missingRequiredFields.add("Valid start time");
         if (parseTimeMinutes(job.endTime) < 0) report.missingRequiredFields.add("Valid end time");
@@ -261,7 +263,6 @@ public final class AdminJobComplianceHelper {
         if (job.startDate == null) report.missingRequiredFields.add("Start date");
 
         double effectivePay = job.payAmount > 0 ? job.payAmount : job.salary;
-        boolean isOjt = AppConstants.JOB_TYPE_OJT.equals(job.jobType);
         if (!isOjt && effectivePay <= 0) {
             report.missingRequiredFields.add("Compensation amount");
         }
@@ -484,12 +485,14 @@ public final class AdminJobComplianceHelper {
             return EligibilityResult.ok();
         }
         if (student.birthDate != null) {
-            int age = calculateAgeYears(student.birthDate, referenceDate);
-            if (age < updatedJob.minimumAge) {
+            Date ageDate = MinorSafeguardChecker.effectiveAgeDate(updatedJob.startDate, referenceDate);
+            int age = calculateAgeYears(student.birthDate, ageDate);
+            int requiredMinimumAge = Math.max(AppConstants.MINIMUM_WORKING_AGE, updatedJob.minimumAge);
+            if (age < requiredMinimumAge) {
                 return EligibilityResult.ineligible("Applicant age (" + age
-                        + ") is below updated minimum age (" + updatedJob.minimumAge + ").");
+                        + ") is below updated minimum age (" + requiredMinimumAge + ").");
             }
-            if (updatedJob.maximumAge != null && age > updatedJob.maximumAge) {
+            if (updatedJob.maximumAge != null && updatedJob.maximumAge > 0 && age > updatedJob.maximumAge) {
                 return EligibilityResult.ineligible("Applicant age (" + age
                         + ") exceeds updated maximum age (" + updatedJob.maximumAge + ").");
             }
@@ -497,15 +500,9 @@ public final class AdminJobComplianceHelper {
                 return EligibilityResult.ineligible("Updated job is marked hazardous (18+ only).");
             }
             if (age < AppConstants.MINOR_AGE_THRESHOLD) {
-                double dailyHours = calculateDailyHours(updatedJob.startTime, updatedJob.endTime);
-                if (dailyHours > AppConstants.MINOR_MAX_HOURS_PER_DAY) {
-                    return EligibilityResult.ineligible("Updated shift exceeds 8h/day limit for minors.");
-                }
-                if (updatedJob.hoursPerWeek > AppConstants.MINOR_MAX_HOURS_PER_WEEK) {
-                    return EligibilityResult.ineligible("Updated weekly hours exceed 40h/week limit for minors.");
-                }
-                if (overlapsMinorNightWindow(updatedJob.startTime, updatedJob.endTime)) {
-                    return EligibilityResult.ineligible("Updated schedule falls in minor night window (22:00–06:00).");
+                List<String> minorHourViolations = MinorSafeguardChecker.minorHourViolations(updatedJob);
+                if (!minorHourViolations.isEmpty()) {
+                    return EligibilityResult.ineligible(minorHourViolations.get(0));
                 }
             }
         }
@@ -575,7 +572,7 @@ public final class AdminJobComplianceHelper {
             case "applicationDeadline": return job.applicationDeadline != null ? DateUtil.formatDate(job.applicationDeadline) : "—";
             case "startDate": return job.startDate != null ? DateUtil.formatDate(job.startDate) : "—";
             case "endDate": return job.endDate != null ? DateUtil.formatDate(job.endDate) : "—";
-            case "workDays": return (job.workDays != null && !job.workDays.isEmpty()) ? String.join(", ", job.workDays) : "—";
+            case "workDays": return formatWorkDays(job.workDays);
             case "startTime": return nonNullText(job.startTime);
             case "endTime": return nonNullText(job.endTime);
             case "hoursPerWeek": return String.format(Locale.US, "%.1f hrs/wk", job.hoursPerWeek);
@@ -588,6 +585,20 @@ public final class AdminJobComplianceHelper {
             case "slotsNeeded": return String.valueOf(job.slotsNeeded);
             default: return "—";
         }
+    }
+
+    @NonNull
+    public static String formatWorkDays(@Nullable List<String> workDays) {
+        if (workDays == null || workDays.isEmpty()) {
+            return "—";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String day : workDays) {
+            if (day == null || day.trim().isEmpty()) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(day.trim());
+        }
+        return sb.length() > 0 ? sb.toString() : "—";
     }
 
     @NonNull

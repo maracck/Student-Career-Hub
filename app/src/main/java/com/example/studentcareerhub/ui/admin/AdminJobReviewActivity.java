@@ -282,7 +282,7 @@ public class AdminJobReviewActivity extends AppCompatActivity {
         sb.append("Pay: ₱").append(String.format(Locale.US, "%.2f", effectivePay))
                 .append(" (").append(safe(job.payType)).append(")\n");
         sb.append("Region / Location: ").append(safe(job.region)).append(" • ").append(safe(job.location)).append("\n");
-        sb.append("Work Days: ").append(job.workDays != null ? String.join(", ", job.workDays) : "—").append("\n");
+        sb.append("Work Days: ").append(AdminJobComplianceHelper.formatWorkDays(job.workDays)).append("\n");
         sb.append("Shift: ").append(safe(job.startTime)).append(" – ").append(safe(job.endTime))
                 .append(" (").append(String.format(Locale.US, "%.1f", job.hoursPerWeek)).append(" hrs/wk)\n");
         sb.append("Dates: ")

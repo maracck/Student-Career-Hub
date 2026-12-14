@@ -106,12 +106,12 @@ public class AdminStudentVerificationDetailActivity extends AppCompatActivity {
 
                     if (userTask.isSuccessful() && userTask.getResult() != null
                             && userTask.getResult().exists()) {
-                        currentUser = userTask.getResult().toObject(User.class);
+                        currentUser = FirestoreHelper.safeToObject(userTask.getResult(), User.class);
                         if (currentUser != null) currentUser.uid = userTask.getResult().getId();
                     }
                     if (studentTask.isSuccessful() && studentTask.getResult() != null
                             && studentTask.getResult().exists()) {
-                        currentStudent = studentTask.getResult().toObject(Student.class);
+                        currentStudent = FirestoreHelper.safeToObject(studentTask.getResult(), Student.class);
                         if (currentStudent != null) currentStudent.uid = studentTask.getResult().getId();
                     }
 

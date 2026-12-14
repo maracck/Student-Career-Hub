@@ -39,13 +39,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:clickable="false"
                 android:checkable="false"
+                android:clickable="false"
                 android:textSize="12sp"
                 app:ensureMinTouchTargetSize="false" />
         </LinearLayout>
 
-        <!-- Salary -->
+        <!-- Compensation -->
         <TextView
             android:id="@+id/tvSalary"
             android:layout_width="wrap_content"
@@ -54,6 +54,25 @@
             android:textColor="@color/secondary"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <!-- Job Type, Slots & Deadline Meta -->
+        <TextView
+            android:id="@+id/tvJobMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <!-- Rejection / Pending Edit / Wage Notice -->
+        <TextView
+            android:id="@+id/tvJobNotice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Applicant Count and Posted Date -->
         <LinearLayout
@@ -96,22 +115,32 @@
                 android:text="Edit" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCloseJob"
+                android:id="@+id/btnPauseJob"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="@string/close"
-                android:textColor="@color/error" />
+                android:layout_marginStart="6dp"
+                android:text="Pause"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnReopenJob"
+                android:id="@+id/btnResumeJob"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="Reopen"
+                android:layout_marginStart="6dp"
+                android:text="Resume"
                 android:textColor="@color/secondary_dark"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCloseHiring"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Close hiring"
+                android:textColor="@color/error"
                 android:visibility="gone" />
         </LinearLayout>
 

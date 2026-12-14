@@ -33,6 +33,7 @@ public class Application {
     public Date startedAt;
     public Date endedAt;
     public Date resignationEffectiveDate;
+    public Date slotReopenedAt;
 
     // ── Application content (Track B) ──
     public String coverLetter;

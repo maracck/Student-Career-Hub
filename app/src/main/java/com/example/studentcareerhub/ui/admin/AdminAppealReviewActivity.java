@@ -95,9 +95,15 @@ public class AdminAppealReviewActivity extends AppCompatActivity {
                         SnackbarHelper.showLong(binding.getRoot(), "Appeal thread not found.");
                         return;
                     }
-                    currentProblem = doc.toObject(Problem.class);
-                    if (currentProblem == null) return;
-                    currentProblem.problemId = doc.getId();
+                    currentProblem = FirestoreHelper.safeProblemFromSnapshot(doc);
+                    if (currentProblem == null) {
+                        binding.progressBar.setVisibility(View.GONE);
+                        SnackbarHelper.showLong(binding.getRoot(), "Failed to load appeal thread.");
+                        return;
+                    }
+                    if (TextUtils.isEmpty(currentProblem.problemId)) {
+                        currentProblem.problemId = doc.getId();
+                    }
 
                     loadAppellantUser(currentProblem.reporterId);
                     loadMessages();
@@ -114,7 +120,7 @@ public class AdminAppealReviewActivity extends AppCompatActivity {
         firestoreHelper.userDoc(reporterId).get()
                 .addOnSuccessListener(doc -> {
                     if (isFinishing() || isDestroyed() || currentProblem == null) return;
-                    appellantUser = doc.toObject(User.class);
+                    appellantUser = FirestoreHelper.safeToObject(doc, User.class);
                     if (appellantUser != null) appellantUser.uid = doc.getId();
 
                     String name = (appellantUser != null && !TextUtils.isEmpty(appellantUser.name))
@@ -160,8 +166,11 @@ public class AdminAppealReviewActivity extends AppCompatActivity {
                     }
 
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        ProblemMessage message = doc.toObject(ProblemMessage.class);
+                        ProblemMessage message = FirestoreHelper.safeToObject(doc, ProblemMessage.class);
                         if (message != null) {
+                            if (TextUtils.isEmpty(message.messageId)) {
+                                message.messageId = doc.getId();
+                            }
                             addMessageBubble(message);
                         }
                     }

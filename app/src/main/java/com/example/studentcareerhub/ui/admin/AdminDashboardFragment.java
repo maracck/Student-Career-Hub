@@ -131,6 +131,7 @@ public class AdminDashboardFragment extends Fragment {
     }
 
     private void loadStats() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         FirestoreHelper firestoreHelper = FirestoreHelper.getInstance();
 
@@ -143,7 +144,7 @@ public class AdminDashboardFragment extends Fragment {
 
         Tasks.whenAllComplete(usersTask, studentsTask, employersTask, jobsTask, reportsTask, problemsTask)
                 .addOnSuccessListener(tasks -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
 
                     int totalStudentsFromUsers = 0;
@@ -151,8 +152,9 @@ public class AdminDashboardFragment extends Fragment {
                     int suspendedUsers = 0;
                     if (usersTask.isSuccessful() && usersTask.getResult() != null) {
                         for (DocumentSnapshot doc : usersTask.getResult().getDocuments()) {
-                            User user = doc.toObject(User.class);
+                            User user = FirestoreHelper.safeToObject(doc, User.class);
                             if (user == null) continue;
+                            if (TextUtils.isEmpty(user.uid)) user.uid = doc.getId();
                             if (AppConstants.ROLE_STUDENT.equals(user.role)) totalStudentsFromUsers++;
                             if (AppConstants.ROLE_EMPLOYER.equals(user.role)) totalEmployersFromUsers++;
                             if (AppConstants.ACCOUNT_STATE_SUSPENDED.equalsIgnoreCase(user.accountState)) {
@@ -166,8 +168,9 @@ public class AdminDashboardFragment extends Fragment {
                     if (studentsTask.isSuccessful() && studentsTask.getResult() != null) {
                         studentProfileCount = studentsTask.getResult().size();
                         for (DocumentSnapshot doc : studentsTask.getResult().getDocuments()) {
-                            Student student = doc.toObject(Student.class);
+                            Student student = FirestoreHelper.safeToObject(doc, Student.class);
                             if (student == null) continue;
+                            if (TextUtils.isEmpty(student.uid)) student.uid = doc.getId();
                             String status = AdminStudentVerificationAdapter.resolveStudentStatus(student);
                             if (AppConstants.STUDENT_VERIFICATION_PENDING.equals(status)) {
                                 pendingStudentsCount++;
@@ -182,7 +185,7 @@ public class AdminDashboardFragment extends Fragment {
                     if (employersTask.isSuccessful() && employersTask.getResult() != null) {
                         employerProfileCount = employersTask.getResult().size();
                         for (DocumentSnapshot doc : employersTask.getResult().getDocuments()) {
-                            Employer employer = doc.toObject(Employer.class);
+                            Employer employer = FirestoreHelper.safeToObject(doc, Employer.class);
                             if (employer == null) continue;
                             employer.uid = doc.getId();
                             if (AppConstants.VERIFICATION_PENDING.equals(employer.getEffectiveVerificationStatus())) {
@@ -202,8 +205,9 @@ public class AdminDashboardFragment extends Fragment {
                     int activeJobsCount = 0;
                     if (jobsTask.isSuccessful() && jobsTask.getResult() != null) {
                         for (DocumentSnapshot doc : jobsTask.getResult().getDocuments()) {
-                            Job job = doc.toObject(Job.class);
+                            Job job = FirestoreHelper.safeToObject(doc, Job.class);
                             if (job == null) continue;
+                            if (TextUtils.isEmpty(job.jobId)) job.jobId = doc.getId();
                             if (AppConstants.JOB_STATE_PENDING_REVIEW.equals(job.jobState)) {
                                 pendingNewJobsCount++;
                             }
@@ -220,8 +224,9 @@ public class AdminDashboardFragment extends Fragment {
                     Set<String> reportedAccountIds = new HashSet<>();
                     if (reportsTask.isSuccessful() && reportsTask.getResult() != null) {
                         for (DocumentSnapshot doc : reportsTask.getResult().getDocuments()) {
-                            Report report = doc.toObject(Report.class);
+                            Report report = FirestoreHelper.safeToObject(doc, Report.class);
                             if (report == null) continue;
+                            if (TextUtils.isEmpty(report.reportId)) report.reportId = doc.getId();
                             if (!AppConstants.TICKET_STATUS_RESOLVED.equals(report.status)) {
                                 openReportsCount++;
                             }
@@ -237,7 +242,7 @@ public class AdminDashboardFragment extends Fragment {
                     int unresolvedAppealsCount = 0;
                     if (problemsTask.isSuccessful() && problemsTask.getResult() != null) {
                         for (DocumentSnapshot doc : problemsTask.getResult().getDocuments()) {
-                            Problem problem = doc.toObject(Problem.class);
+                            Problem problem = FirestoreHelper.safeProblemFromSnapshot(doc);
                             if (problem == null) continue;
                             if (!AppConstants.TICKET_STATUS_RESOLVED.equals(problem.status)) {
                                 unresolvedProblemsCount++;
@@ -285,7 +290,7 @@ public class AdminDashboardFragment extends Fragment {
                     }
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.show(binding.getRoot(), "Failed to load dashboard counts.");
                 });

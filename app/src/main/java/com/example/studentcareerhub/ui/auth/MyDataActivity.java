@@ -66,7 +66,9 @@ public class MyDataActivity extends AppCompatActivity {
     private Student currentStudent;
     private Employer currentEmployer;
     private Date editableBirthDate;
-    private boolean isStudentBirthDateLocked = false;
+    private boolean isStudentBirthDateLocked = true;
+    private boolean isRoleProfileLoaded = false;
+    private boolean birthDateModifiedByUser = false;
     private Date accountConsentTimestamp;
 
     public static void start(@NonNull Context context) {
@@ -108,6 +110,28 @@ public class MyDataActivity extends AppCompatActivity {
         super.onResume();
         if (currentUserAccount != null) {
             bindAccountSecuritySummary();
+        }
+        if (!EmailVerificationHelper.isEmailVerified()) {
+            EmailVerificationHelper.reloadAndRefreshToken(
+                    this,
+                    userRole,
+                    new EmailVerificationHelper.VerificationCallback() {
+                        @Override
+                        public void onVerified() {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (currentUserAccount != null) {
+                                bindAccountSecuritySummary();
+                            }
+                        }
+
+                        @Override
+                        public void onNotVerified() {}
+
+                        @Override
+                        public void onError(@NonNull Exception exception) {}
+                    });
         }
     }
 
@@ -175,8 +199,11 @@ public class MyDataActivity extends AppCompatActivity {
                         if (currentStudent == null) {
                             currentStudent = new Student();
                         }
+                        isRoleProfileLoaded = true;
+                        birthDateModifiedByUser = false;
                         editableBirthDate = currentStudent.birthDate;
-                        isStudentBirthDateLocked = currentStudent.isVerified;
+                        isStudentBirthDateLocked = currentStudent.isVerified
+                                || AppConstants.STUDENT_VERIFICATION_APPROVED.equals(currentStudent.verificationStatus);
                         binding.etBirthDate.setText(editableBirthDate != null
                                 ? DateUtil.formatDate(editableBirthDate) : "");
                         if (isStudentBirthDateLocked) {
@@ -207,12 +234,14 @@ public class MyDataActivity extends AppCompatActivity {
                         if (currentEmployer == null) {
                             currentEmployer = new Employer();
                         }
+                        isRoleProfileLoaded = true;
                         binding.etCompanyName.setText(currentEmployer.getEffectiveCompanyName());
                         binding.etEmployerPhone.setText(nonNull(currentEmployer.contactNumber));
                         binding.etEmployerAddress.setText(currentEmployer.getDisplayAddress());
                         binding.etEmployerDescription.setText(nonNull(currentEmployer.description));
                     });
         } else {
+            isRoleProfileLoaded = true;
             binding.layoutStudentFields.setVisibility(View.GONE);
             binding.layoutEmployerFields.setVisibility(View.GONE);
         }
@@ -238,6 +267,7 @@ public class MyDataActivity extends AppCompatActivity {
                     picked.set(year, month, dayOfMonth, 0, 0, 0);
                     picked.set(Calendar.MILLISECOND, 0);
                     editableBirthDate = picked.getTime();
+                    birthDateModifiedByUser = true;
                     binding.etBirthDate.setText(DateUtil.formatDate(editableBirthDate));
                     binding.tilBirthDate.setError(null);
                 },
@@ -256,6 +286,12 @@ public class MyDataActivity extends AppCompatActivity {
         }
         binding.tilFullName.setError(null);
 
+        if ((AppConstants.ROLE_STUDENT.equals(userRole) || AppConstants.ROLE_EMPLOYER.equals(userRole))
+                && !isRoleProfileLoaded) {
+            SnackbarHelper.show(binding.getRoot(), "Still loading your profile details. Please try again.");
+            return;
+        }
+
         if (AppConstants.ROLE_STUDENT.equals(userRole) && !isStudentBirthDateLocked) {
             if (!AccountGateHelper.isValidStudentBirthDate(editableBirthDate, new Date())) {
                 binding.tilBirthDate.setError("Please select a valid birth date");
@@ -272,15 +308,16 @@ public class MyDataActivity extends AppCompatActivity {
         Task<Void> roleSaveTask;
 
         if (AppConstants.ROLE_STUDENT.equals(userRole)) {
-            Map<String, Object> studentUpdates = new HashMap<>();
-            studentUpdates.put("mobileNumber", textOf(binding.etStudentMobile));
-            studentUpdates.put("school", textOf(binding.etStudentSchool));
-            studentUpdates.put("course", textOf(binding.etStudentCourse));
-            studentUpdates.put("yearLevel", textOf(binding.etStudentYearLevel));
-            // Enforce rule in client as well: never write birthDate once student is verified.
-            if (!isStudentBirthDateLocked && editableBirthDate != null) {
-                studentUpdates.put("birthDate", editableBirthDate);
-            }
+            boolean shouldIncludeBirthDate = birthDateModifiedByUser
+                    || (currentStudent != null && currentStudent.birthDate == null);
+            Map<String, Object> studentUpdates = buildStudentProfileUpdates(
+                    textOf(binding.etStudentMobile),
+                    textOf(binding.etStudentSchool),
+                    textOf(binding.etStudentCourse),
+                    textOf(binding.etStudentYearLevel),
+                    editableBirthDate,
+                    isStudentBirthDateLocked,
+                    shouldIncludeBirthDate);
             roleSaveTask = firestoreHelper.studentDoc(currentUid).set(studentUpdates, SetOptions.merge());
         } else if (AppConstants.ROLE_EMPLOYER.equals(userRole)) {
             String companyName = textOf(binding.etCompanyName);
@@ -601,6 +638,30 @@ public class MyDataActivity extends AppCompatActivity {
     private void setLoading(boolean loading) {
         binding.progressBar.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.btnSaveProfileData.setEnabled(!loading);
+    }
+
+    /**
+     * Builds the allowed student profile update map without protected verification/role keys,
+     * omitting {@code birthDate} whenever the student is verified or the date was not modified.
+     */
+    @NonNull
+    public static Map<String, Object> buildStudentProfileUpdates(
+            @NonNull String mobileNumber,
+            @NonNull String school,
+            @NonNull String course,
+            @NonNull String yearLevel,
+            @Nullable Date editableBirthDate,
+            boolean isBirthDateLocked,
+            boolean shouldIncludeBirthDate) {
+        Map<String, Object> studentUpdates = new HashMap<>();
+        studentUpdates.put("mobileNumber", mobileNumber);
+        studentUpdates.put("school", school);
+        studentUpdates.put("course", course);
+        studentUpdates.put("yearLevel", yearLevel);
+        if (!isBirthDateLocked && shouldIncludeBirthDate && editableBirthDate != null) {
+            studentUpdates.put("birthDate", editableBirthDate);
+        }
+        return studentUpdates;
     }
 
     @NonNull

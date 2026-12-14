@@ -111,6 +111,7 @@ public class LoginActivity extends AppCompatActivity {
 
         mAuth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
+                    if (isFinishing() || isDestroyed()) return;
                     FirebaseUser signedInUser = authResult.getUser();
                     if (signedInUser != null) {
                         fetchRoleAndRoute(signedInUser);
@@ -119,6 +120,7 @@ public class LoginActivity extends AppCompatActivity {
                     }
                 })
                 .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     Log.e(TAG, "Email sign-in failed: " + e.getMessage());
                     String msg = (e instanceof FirebaseAuthInvalidCredentialsException
@@ -154,12 +156,16 @@ public class LoginActivity extends AppCompatActivity {
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override
                     public void onResult(GetCredentialResponse result) {
-                        runOnUiThread(() -> handleGoogleCredential(result));
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            handleGoogleCredential(result);
+                        });
                     }
 
                     @Override
                     public void onError(GetCredentialException e) {
                         runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
                             setLoading(false);
                             Log.e(TAG, "Google sign-in error: " + e.getMessage());
                             Snackbar.make(binding.getRoot(),
@@ -189,6 +195,7 @@ public class LoginActivity extends AppCompatActivity {
             MfaSessionManager.clearSession(this);
             mAuth.signInWithCredential(firebaseCredential)
                     .addOnSuccessListener(authResult -> {
+                        if (isFinishing() || isDestroyed()) return;
                         FirebaseUser signedInUser = authResult.getUser();
                         if (signedInUser != null) {
                             fetchRoleAndRoute(signedInUser);
@@ -197,6 +204,7 @@ public class LoginActivity extends AppCompatActivity {
                         }
                     })
                     .addOnFailureListener(e -> {
+                        if (isFinishing() || isDestroyed()) return;
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
                                 "Authentication failed: " + e.getMessage(),
@@ -222,6 +230,7 @@ public class LoginActivity extends AppCompatActivity {
                 false,
                 false,
                 () -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
                             "Could not load profile. Check your connection.",
@@ -245,12 +254,18 @@ public class LoginActivity extends AppCompatActivity {
         binding.tilEmail.setError(null);
 
         mAuth.sendPasswordResetEmail(email)
-                .addOnSuccessListener(unused -> Snackbar.make(binding.getRoot(),
-                        "Password reset email sent to " + email,
-                        Snackbar.LENGTH_LONG).show())
-                .addOnFailureListener(e -> Snackbar.make(binding.getRoot(),
-                        "Failed to send reset email: " + e.getMessage(),
-                        Snackbar.LENGTH_LONG).show());
+                .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Snackbar.make(binding.getRoot(),
+                            "Password reset email sent to " + email,
+                            Snackbar.LENGTH_LONG).show();
+                })
+                .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Snackbar.make(binding.getRoot(),
+                            "Failed to send reset email: " + e.getMessage(),
+                            Snackbar.LENGTH_LONG).show();
+                });
     }
 
     // ─────────────────────────────────────────────────────────────────────────

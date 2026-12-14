@@ -52,8 +52,10 @@ public class AdminReportsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        adapter = new AdminReportAdapter(report ->
-                AdminReportDetailActivity.start(requireContext(), report.reportId));
+        adapter = new AdminReportAdapter(report -> {
+            if (!isAdded()) return;
+            AdminReportDetailActivity.start(requireContext(), report.reportId);
+        });
         binding.rvReports.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvReports.setAdapter(adapter);
 
@@ -116,16 +118,17 @@ public class AdminReportsFragment extends Fragment {
     }
 
     private void loadReports() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         FirestoreHelper.getInstance().reportsCol()
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .get()
                 .addOnSuccessListener(snapshots -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     allReports.clear();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        Report report = doc.toObject(Report.class);
+                        Report report = FirestoreHelper.safeToObject(doc, Report.class);
                         if (report == null) continue;
                         report.reportId = doc.getId();
                         allReports.add(report);
@@ -133,7 +136,7 @@ public class AdminReportsFragment extends Fragment {
                     applyFilters();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.show(binding.getRoot(), "Failed to load misconduct reports.");
                 });

@@ -4,11 +4,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.studentcareerhub.data.AppConstants;
-import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Job;
-import com.example.studentcareerhub.data.model.StatusHistoryEntry;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
-import com.example.studentcareerhub.service.ApplicationStatusRules;
+import com.example.studentcareerhub.service.ApplicationService;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -31,8 +29,8 @@ public final class SlotTransactionHelper {
     private SlotTransactionHelper() {}
 
     /**
-     * Atomically confirms a hire ({@code OFFER_ACCEPTED -> HIRED}), increments {@code slotsFilled},
-     * marks the job {@code FILLED} if full, and writes the single {@code statusHistory} entry.
+     * Delegates atomic hire confirmation ({@code OFFER_ACCEPTED -> HIRED}) and slot increment to
+     * {@link ApplicationService#confirmHireWithSlotIncrement}.
      */
     public static void confirmHireWithSlotIncrement(
             @NonNull String jobId,
@@ -40,82 +38,8 @@ public final class SlotTransactionHelper {
             @NonNull String employerId,
             @Nullable String reason,
             @Nullable SlotCallback callback) {
-        FirestoreHelper helper = FirestoreHelper.getInstance();
-        FirebaseFirestore db = helper.getDb();
-        DocumentReference jobRef = helper.jobDoc(jobId);
-        DocumentReference appRef = helper.applicationDoc(applicationId);
-        DocumentReference historyRef = helper.statusHistoryCol(applicationId).document();
-
-        db.runTransaction(transaction -> {
-            DocumentSnapshot jobSnap = transaction.get(jobRef);
-            DocumentSnapshot appSnap = transaction.get(appRef);
-
-            if (!jobSnap.exists()) {
-                throw new IllegalStateException("Job not found.");
-            }
-            if (!appSnap.exists()) {
-                throw new IllegalStateException("Application not found.");
-            }
-
-            Job job = jobSnap.toObject(Job.class);
-            Application application = appSnap.toObject(Application.class);
-            if (job == null || application == null) {
-                throw new IllegalStateException("Unable to read job or application.");
-            }
-
-            Date now = new Date();
-            ApplicationStatusRules.ValidationResult validation =
-                    ApplicationStatusRules.validateTransition(
-                            application, AppConstants.STATUS_HIRED, AppConstants.ROLE_EMPLOYER, reason, now);
-            if (!validation.valid) {
-                throw new IllegalStateException(validation.errorMessage);
-            }
-
-            int slotsNeeded = Math.max(1, job.slotsNeeded);
-            int currentFilled = Math.max(0, job.slotsFilled);
-            if (currentFilled >= slotsNeeded) {
-                throw new IllegalStateException("All slots for this job are already filled.");
-            }
-
-            int updatedFilled = currentFilled + 1;
-            String currentJobState = job.jobState != null ? job.jobState : AppConstants.JOB_STATE_ACTIVE;
-            String updatedJobState = updatedFilled >= slotsNeeded
-                    ? AppConstants.JOB_STATE_FILLED
-                    : currentJobState;
-
-            Map<String, Object> jobUpdates = new HashMap<>();
-            jobUpdates.put("slotsFilled", updatedFilled);
-            jobUpdates.put("jobState", updatedJobState);
-            if (AppConstants.JOB_STATE_FILLED.equals(updatedJobState)) {
-                jobUpdates.put("status", AppConstants.JOB_CLOSED);
-            }
-            transaction.update(jobRef, jobUpdates);
-
-            Map<String, Object> appUpdates = new HashMap<>();
-            appUpdates.put("status", AppConstants.STATUS_HIRED);
-            appUpdates.put("hiredAt", now);
-            transaction.update(appRef, appUpdates);
-
-            StatusHistoryEntry historyEntry = new StatusHistoryEntry(
-                    applicationId,
-                    employerId,
-                    AppConstants.ROLE_EMPLOYER,
-                    application.status,
-                    AppConstants.STATUS_HIRED,
-                    reason != null ? reason : "",
-                    now);
-            transaction.set(historyRef, historyEntry);
-
-            return new Object[]{updatedFilled, updatedJobState};
-        }).addOnSuccessListener(result -> {
-            if (callback != null) {
-                callback.onSuccess((Integer) result[0], (String) result[1]);
-            }
-        }).addOnFailureListener(exception -> {
-            if (callback != null) {
-                callback.onError(exception);
-            }
-        });
+        ApplicationService.getInstance().confirmHireWithSlotIncrement(
+                jobId, applicationId, employerId, reason, null, callback);
     }
 
     /**

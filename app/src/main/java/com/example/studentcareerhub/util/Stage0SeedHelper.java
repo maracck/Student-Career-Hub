@@ -471,7 +471,7 @@ public final class Stage0SeedHelper {
         batch.set(helper.employerDoc(uid), employerUpdates, SetOptions.merge());
     }
 
-    private static List<Job> buildSampleJobs(String employerUid, String employerName, Date now) {
+    public static List<Job> buildSampleJobs(String employerUid, String employerName, Date now) {
         List<Job> jobs = new ArrayList<>();
 
         jobs.add(makeJob("seed_job_barista", "Part-Time Cafe Barista",
@@ -501,7 +501,7 @@ public final class Stage0SeedHelper {
 
         jobs.add(makeJob("seed_job_spes", "SPES Municipal Office Assistant",
                 "Admin / Office Work", AppConstants.JOB_TYPE_SPES, AppConstants.PAY_TYPE_DAILY,
-                400.0, Arrays.asList("MON", "TUE", "WED", "THU", "FRI"), "08:00", "17:00", 40.0,
+                400.0, Arrays.asList("MON", "TUE", "WED", "THU", "FRI"), "08:00", "16:00", 40.0,
                 "Weekdays (Flexible)", AppConstants.MINIMUM_WORKING_AGE, AppConstants.SPES_MAXIMUM_AGE,
                 false, 3, employerUid, employerName, now));
 

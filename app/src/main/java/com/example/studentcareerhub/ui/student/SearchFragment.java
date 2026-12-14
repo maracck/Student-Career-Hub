@@ -84,15 +84,14 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
     private final ActivityResultLauncher<String> locationPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), isGranted -> {
+                if (!isAdded() || binding == null) return;
                 if (isGranted) {
                     resolveUserLocation();
                 } else {
                     userLat = AppConstants.DEFAULT_LAT;
                     userLng = AppConstants.DEFAULT_LNG;
-                    if (binding != null) {
-                        SnackbarHelper.show(binding.getRoot(),
-                                "Location permission denied. Using Daet center.");
-                    }
+                    SnackbarHelper.show(binding.getRoot(),
+                            "Location permission denied. Using Daet center.");
                 }
                 applyFiltersAndDisplay();
             });
@@ -250,7 +249,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void loadActiveJobs() {
-        if (binding == null)
+        if (!isAdded() || binding == null)
             return;
         if (!hasLoadedOnce) {
             com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvSearchJobs, 4);
@@ -262,7 +261,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                 .whereEqualTo("jobState", AppConstants.JOB_STATE_ACTIVE)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
-                    if (binding == null)
+                    if (!isAdded() || binding == null)
                         return;
                     hasLoadedOnce = true;
                     com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
@@ -271,7 +270,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     allActiveJobs.clear();
                     Date now = new Date();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Job job = doc.toObject(Job.class);
+                        Job job = FirestoreHelper.safeToObject(doc, Job.class);
                         if (job != null) {
                             job.jobId = doc.getId();
                             if (!MatchingUtil.isJobOpenForStudents(job, now)) {
@@ -285,7 +284,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     applyFiltersAndDisplay();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null)
+                    if (!isAdded() || binding == null)
                         return;
                     hasLoadedOnce = true;
                     com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
@@ -460,6 +459,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void ensureLocationForAction() {
+        if (!isAdded()) return;
         if (ContextCompat.checkSelfPermission(requireContext(),
                 Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             resolveUserLocation();
@@ -470,6 +470,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void resolveUserLocation() {
+        if (!isAdded()) return;
         if (ContextCompat.checkSelfPermission(requireContext(),
                 Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             userLat = AppConstants.DEFAULT_LAT;
@@ -515,7 +516,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void updateMapMarkers() {
-        if (binding == null)
+        if (!isAdded() || binding == null)
             return;
         if (!mapInitialized) {
             binding.mapView.setTileSource(MapTileHelper.getDefaultTileSource());
@@ -585,6 +586,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     }
 
     private void openJobDetail(String jobId) {
+        if (!isAdded()) return;
         Intent intent = new Intent(requireContext(), JobDetailActivity.class);
         intent.putExtra(JobDetailActivity.EXTRA_JOB_ID, jobId);
         startActivity(intent);

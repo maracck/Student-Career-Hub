@@ -56,8 +56,10 @@ public class AdminJobApprovalsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        adapter = new AdminJobAdapter(job ->
-                AdminJobReviewActivity.start(requireContext(), job.jobId, null));
+        adapter = new AdminJobAdapter(job -> {
+            if (!isAdded()) return;
+            AdminJobReviewActivity.start(requireContext(), job.jobId, null);
+        });
         binding.rvJobs.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvJobs.setAdapter(adapter);
 
@@ -119,14 +121,15 @@ public class AdminJobApprovalsFragment extends Fragment {
     }
 
     private void loadJobs() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         FirestoreHelper.getInstance().jobsCol().get()
                 .addOnSuccessListener(snapshots -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     allJobs.clear();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        Job job = doc.toObject(Job.class);
+                        Job job = FirestoreHelper.safeToObject(doc, Job.class);
                         if (job == null) continue;
                         job.jobId = doc.getId();
                         allJobs.add(job);
@@ -142,7 +145,7 @@ public class AdminJobApprovalsFragment extends Fragment {
                     applyFilters();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.show(binding.getRoot(), "Failed to load jobs.");
                 });

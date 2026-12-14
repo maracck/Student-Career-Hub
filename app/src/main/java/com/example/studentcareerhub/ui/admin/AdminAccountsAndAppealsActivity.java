@@ -157,7 +157,7 @@ public class AdminAccountsAndAppealsActivity extends AppCompatActivity {
                     usersByUid.clear();
                     if (usersTask.isSuccessful() && usersTask.getResult() != null) {
                         for (DocumentSnapshot doc : usersTask.getResult().getDocuments()) {
-                            User user = doc.toObject(User.class);
+                            User user = FirestoreHelper.safeToObject(doc, User.class);
                             if (user == null) continue;
                             user.uid = doc.getId();
                             usersByUid.put(user.uid, user);
@@ -178,9 +178,11 @@ public class AdminAccountsAndAppealsActivity extends AppCompatActivity {
                     allAppeals.clear();
                     if (appealsTask.isSuccessful() && appealsTask.getResult() != null) {
                         for (DocumentSnapshot doc : appealsTask.getResult().getDocuments()) {
-                            Problem appeal = doc.toObject(Problem.class);
+                            Problem appeal = FirestoreHelper.safeProblemFromSnapshot(doc);
                             if (appeal == null) continue;
-                            appeal.problemId = doc.getId();
+                            if (TextUtils.isEmpty(appeal.problemId)) {
+                                appeal.problemId = doc.getId();
+                            }
                             allAppeals.add(appeal);
                         }
                     }
@@ -248,8 +250,9 @@ public class AdminAccountsAndAppealsActivity extends AppCompatActivity {
 
     private void onUserClicked(@NonNull User user) {
         boolean suspended = AppConstants.ACCOUNT_STATE_SUSPENDED.equalsIgnoreCase(user.accountState);
+        String roleLabel = !TextUtils.isEmpty(user.role) ? user.role : "USER";
         String title = (!TextUtils.isEmpty(user.name) ? user.name : user.uid)
-                + " (" + user.role + ")";
+                + " (" + roleLabel + ")";
         StringBuilder details = new StringBuilder();
         details.append("Email: ").append(!TextUtils.isEmpty(user.email) ? user.email : "—").append("\n");
         details.append("Account State: ").append(suspended ? "SUSPENDED" : "ACTIVE");

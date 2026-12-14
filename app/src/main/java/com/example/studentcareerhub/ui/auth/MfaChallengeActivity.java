@@ -118,6 +118,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
                     }
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(
                             binding.getRoot(),
@@ -223,6 +224,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
         firestoreHelper.userMfaDoc(firebaseUser.getUid())
                 .set(updates, SetOptions.merge())
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     storedBackupHashes = remainingHashes;
                     MfaSessionManager.markSessionVerified(this, firebaseUser);
@@ -240,6 +242,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
                             .show();
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(binding.getRoot(), "Failed to consume backup code.");
                 });
@@ -266,10 +269,12 @@ public class MfaChallengeActivity extends AppCompatActivity {
         setLoading(true);
         FirebaseAuth.getInstance().sendSignInLinkToEmail(email, settings)
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     promptPasteEmailLink(email);
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     new MaterialAlertDialogBuilder(this)
                             .setTitle("Email Link Not Enabled")
@@ -279,9 +284,12 @@ public class MfaChallengeActivity extends AppCompatActivity {
                             .setNegativeButton("Close", null)
                             .setPositiveButton("Send Password Reset Email", (dialog, which) ->
                                     FirebaseAuth.getInstance().sendPasswordResetEmail(email)
-                                            .addOnSuccessListener(v -> SnackbarHelper.showLong(
-                                                    binding.getRoot(),
-                                                    "Password reset email sent to " + email)))
+                                            .addOnSuccessListener(v -> {
+                                                if (isFinishing() || isDestroyed()) return;
+                                                SnackbarHelper.showLong(
+                                                        binding.getRoot(),
+                                                        "Password reset email sent to " + email);
+                                            }))
                             .show();
                 });
     }
@@ -305,6 +313,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
                     setLoading(true);
                     auth.signInWithEmailLink(email, link)
                             .addOnSuccessListener(result -> {
+                                if (isFinishing() || isDestroyed()) return;
                                 setLoading(false);
                                 firebaseUser = result.getUser();
                                 MfaSessionManager.markSessionVerified(this, firebaseUser);
@@ -312,6 +321,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
                                 finish();
                             })
                             .addOnFailureListener(exception -> {
+                                if (isFinishing() || isDestroyed()) return;
                                 setLoading(false);
                                 SnackbarHelper.showLong(
                                         binding.getRoot(),

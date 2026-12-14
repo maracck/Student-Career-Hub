@@ -164,11 +164,13 @@ public class MfaEnrollmentActivity extends AppCompatActivity {
                                 showManageView(remaining != null ? remaining.intValue() : 0);
                             })
                             .addOnFailureListener(exception -> {
+                                if (isFinishing() || isDestroyed()) return;
                                 setLoading(false);
                                 startEnrollmentView();
                             });
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(binding.getRoot(), "Failed to load 2FA settings.");
                 });
@@ -275,6 +277,7 @@ public class MfaEnrollmentActivity extends AppCompatActivity {
                     showBackupCodesPanel();
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(
                             binding.getRoot(),
@@ -326,10 +329,12 @@ public class MfaEnrollmentActivity extends AppCompatActivity {
         firestoreHelper.userMfaDoc(firebaseUser.getUid())
                 .set(updates, SetOptions.merge())
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     showBackupCodesPanel();
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(binding.getRoot(), "Failed to regenerate backup codes.");
                 });
@@ -356,11 +361,13 @@ public class MfaEnrollmentActivity extends AppCompatActivity {
         batch.update(firestoreHelper.userDoc(uid), "mfaEnabled", false);
         batch.commit()
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.show(binding.getRoot(), "2FA disabled.");
                     startEnrollmentView();
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(binding.getRoot(), "Could not disable 2FA.");
                 });

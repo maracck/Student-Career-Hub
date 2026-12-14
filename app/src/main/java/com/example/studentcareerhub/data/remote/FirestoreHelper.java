@@ -1,10 +1,20 @@
 package com.example.studentcareerhub.data.remote;
 
+import android.text.TextUtils;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.data.model.Problem;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+
+import java.util.Date;
 
 /**
  * Singleton helper providing typed Firestore collection and document references.
@@ -89,4 +99,81 @@ public final class FirestoreHelper {
     }
 
     public FirebaseFirestore getDb() { return db; }
+
+    /**
+     * Deserializes a Firestore {@link DocumentSnapshot} into {@code modelClass} while catching
+     * runtime mapping exceptions so one malformed or legacy document does not crash an entire
+     * screen or list.
+     */
+    @Nullable
+    public static <T> T safeToObject(
+            @Nullable DocumentSnapshot snapshot,
+            @NonNull Class<T> modelClass) {
+        if (snapshot == null || !snapshot.exists()) {
+            return null;
+        }
+        try {
+            return snapshot.toObject(modelClass);
+        } catch (RuntimeException exception) {
+            Log.w("FirestoreHelper",
+                    "Failed to deserialize " + modelClass.getSimpleName()
+                            + " from " + snapshot.getReference().getPath(),
+                    exception);
+            return null;
+        }
+    }
+
+    /**
+     * Safely deserializes a {@link Problem} document, falling back to manual field extraction
+     * if {@code toObject(Problem.class)} fails on legacy or partially-seeded documents, and
+     * guaranteeing {@code problemId} defaults to {@code snapshot.getId()}.
+     */
+    @Nullable
+    public static Problem safeProblemFromSnapshot(@Nullable DocumentSnapshot snapshot) {
+        if (snapshot == null || !snapshot.exists()) {
+            return null;
+        }
+        Problem problem = safeToObject(snapshot, Problem.class);
+        if (problem == null) {
+            problem = new Problem();
+            problem.reporterId = safeGetString(snapshot, "reporterId");
+            problem.reporterRole = safeGetString(snapshot, "reporterRole");
+            problem.applicationId = safeGetString(snapshot, "applicationId");
+            problem.jobId = safeGetString(snapshot, "jobId");
+            problem.applicationStatusSnapshot = safeGetString(snapshot, "applicationStatusSnapshot");
+            problem.category = safeGetString(snapshot, "category");
+            String status = safeGetString(snapshot, "status");
+            if (!TextUtils.isEmpty(status)) {
+                problem.status = status;
+            }
+            problem.createdAt = safeGetDate(snapshot, "createdAt");
+            problem.updatedAt = safeGetDate(snapshot, "updatedAt");
+        }
+        if (TextUtils.isEmpty(problem.problemId)) {
+            problem.problemId = snapshot.getId();
+        }
+        return problem;
+    }
+
+    @Nullable
+    public static String safeGetString(@NonNull DocumentSnapshot snapshot, @NonNull String field) {
+        try {
+            return snapshot.getString(field);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    @Nullable
+    public static Date safeGetDate(@NonNull DocumentSnapshot snapshot, @NonNull String field) {
+        try {
+            return snapshot.getDate(field);
+        } catch (RuntimeException exception) {
+            Object raw = snapshot.get(field);
+            if (raw instanceof Number) {
+                return new Date(((Number) raw).longValue());
+            }
+            return null;
+        }
+    }
 }

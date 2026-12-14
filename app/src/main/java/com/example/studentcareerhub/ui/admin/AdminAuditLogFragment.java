@@ -174,10 +174,12 @@ public class AdminAuditLogFragment extends Fragment {
     }
 
     private void pickCustomDateRange() {
+        if (!isAdded()) return;
         Calendar cal = Calendar.getInstance();
         DatePickerDialog startPicker = new DatePickerDialog(
                 requireContext(),
                 (view, year, month, dayOfMonth) -> {
+                    if (!isAdded()) return;
                     Calendar startCal = Calendar.getInstance();
                     startCal.set(year, month, dayOfMonth, 0, 0, 0);
                     Date chosenStart = startCal.getTime();
@@ -212,9 +214,9 @@ public class AdminAuditLogFragment extends Fragment {
     private void loadUserNamesOnce() {
         FirestoreHelper.getInstance().usersCol().get()
                 .addOnSuccessListener(snapshots -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        User user = doc.toObject(User.class);
+                        User user = FirestoreHelper.safeToObject(doc, User.class);
                         if (user != null && user.name != null && !user.name.trim().isEmpty()) {
                             userNamesByUid.put(doc.getId(), user.name.trim());
                         }
@@ -279,7 +281,7 @@ public class AdminAuditLogFragment extends Fragment {
 
         Tasks.whenAllComplete(tasks).addOnCompleteListener(allDone -> {
             isLoadingPage = false;
-            if (binding == null) return;
+            if (!isAdded() || binding == null) return;
             binding.swipeRefresh.setRefreshing(false);
             binding.btnLoadMore.setEnabled(true);
 
@@ -287,7 +289,7 @@ public class AdminAuditLogFragment extends Fragment {
                 if (finalAuditTask.isSuccessful() && finalAuditTask.getResult() != null) {
                     List<DocumentSnapshot> docs = finalAuditTask.getResult().getDocuments();
                     for (DocumentSnapshot doc : docs) {
-                        AuditLogEntry entry = doc.toObject(AuditLogEntry.class);
+                        AuditLogEntry entry = FirestoreHelper.safeToObject(doc, AuditLogEntry.class);
                         if (entry != null) {
                             entry.logId = doc.getId();
                             loadedAuditLogs.add(entry);
@@ -307,7 +309,7 @@ public class AdminAuditLogFragment extends Fragment {
                 if (finalHistoryTask.isSuccessful() && finalHistoryTask.getResult() != null) {
                     List<DocumentSnapshot> docs = finalHistoryTask.getResult().getDocuments();
                     for (DocumentSnapshot doc : docs) {
-                        StatusHistoryEntry entry = doc.toObject(StatusHistoryEntry.class);
+                        StatusHistoryEntry entry = FirestoreHelper.safeToObject(doc, StatusHistoryEntry.class);
                         if (entry != null) {
                             entry.entryId = doc.getId();
                             loadedStatusHistory.add(entry);

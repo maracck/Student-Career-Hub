@@ -80,6 +80,7 @@ public class AdminProblemInboxFragment extends Fragment {
         problemAdapter = new ProblemListAdapter(true, new ProblemListAdapter.OnProblemInteractionListener() {
             @Override
             public void onProblemClicked(@NonNull ProblemThreadItem problem) {
+                if (!isAdded()) return;
                 if (!TextUtils.isEmpty(problem.problemId)) {
                     ProblemThreadActivity.openExisting(requireContext(), problem.problemId);
                 }
@@ -87,16 +88,19 @@ public class AdminProblemInboxFragment extends Fragment {
 
             @Override
             public void onQuickMarkInReview(@NonNull ProblemThreadItem problem) {
+                if (!isAdded()) return;
                 markProblemInReview(problem);
             }
 
             @Override
             public void onQuickResolve(@NonNull ProblemThreadItem problem) {
+                if (!isAdded()) return;
                 showQuickResolveDialog(problem);
             }
 
             @Override
             public void onOpenAppealDecision(@NonNull ProblemThreadItem problem) {
+                if (!isAdded()) return;
                 if (!TextUtils.isEmpty(problem.problemId)) {
                     AdminAppealReviewActivity.start(requireContext(), problem.problemId);
                 }
@@ -195,20 +199,21 @@ public class AdminProblemInboxFragment extends Fragment {
     }
 
     private void loadInbox() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         Task<QuerySnapshot> usersTask = firestoreHelper.usersCol().get();
         Task<QuerySnapshot> problemsTask = firestoreHelper.problemsCol().get();
 
         Tasks.whenAllComplete(usersTask, problemsTask)
                 .addOnSuccessListener(tasks -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
 
                     usersByUid.clear();
                     String adminUid = AuthHelper.getCurrentUid();
                     if (usersTask.isSuccessful() && usersTask.getResult() != null) {
                         for (DocumentSnapshot userDoc : usersTask.getResult().getDocuments()) {
-                            User user = userDoc.toObject(User.class);
+                            User user = FirestoreHelper.safeToObject(userDoc, User.class);
                             if (user == null) continue;
                             user.uid = userDoc.getId();
                             usersByUid.put(user.uid, user);
@@ -243,7 +248,7 @@ public class AdminProblemInboxFragment extends Fragment {
                     applyFilters();
                 })
                 .addOnFailureListener(exception -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.showLong(binding.getRoot(),
                             "Failed to load problem inbox: " + exception.getMessage());
@@ -319,12 +324,12 @@ public class AdminProblemInboxFragment extends Fragment {
 
         batch.commit()
                 .addOnSuccessListener(unused -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.show(binding.getRoot(), "Marked In review.");
                     loadInbox();
                 })
                 .addOnFailureListener(exception -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.showLong(binding.getRoot(),
                             "Failed to update status: " + exception.getMessage());
                 });
@@ -412,12 +417,12 @@ public class AdminProblemInboxFragment extends Fragment {
 
         batch.commit()
                 .addOnSuccessListener(unused -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.show(binding.getRoot(), "Support thread resolved.");
                     loadInbox();
                 })
                 .addOnFailureListener(exception -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     SnackbarHelper.showLong(binding.getRoot(),
                             "Could not resolve thread: " + exception.getMessage());
                 });
