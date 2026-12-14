@@ -41,7 +41,8 @@ import java.util.Map;
 
 /**
  * Schedule section of {@link StudentProfileFragment} (owned by Track C).
- * Manages quick availability tags, structured class schedule blocks (private to student),
+ * Manages quick availability tags, structured class schedule blocks (private to
+ * student),
  * structured available working-hour blocks, and preferred weekly hours cap.
  */
 public class StudentProfileScheduleSection {
@@ -50,6 +51,7 @@ public class StudentProfileScheduleSection {
 
     public interface HostCallbacks {
         void onScheduleChanged();
+
         boolean isPopulating();
     }
 
@@ -89,11 +91,18 @@ public class StudentProfileScheduleSection {
         binding.btnSaveScheduleDetails.setOnClickListener(v -> saveDetailedSchedule());
 
         binding.etMaxHoursPerWeek.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
             @Override
             public void afterTextChanged(Editable s) {
-                if (callbacks.isPopulating() || internalPopulating) return;
+                if (callbacks.isPopulating() || internalPopulating)
+                    return;
                 hasPendingDetailedChanges = true;
                 updateSaveButtonVisibility();
             }
@@ -110,7 +119,8 @@ public class StudentProfileScheduleSection {
             chip.setCheckable(true);
             chip.setCheckedIconVisible(true);
             chip.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (callbacks.isPopulating() || internalPopulating) return;
+                if (callbacks.isPopulating() || internalPopulating)
+                    return;
                 if (isChecked) {
                     handleScheduleOverlap(tag);
                 }
@@ -128,10 +138,12 @@ public class StudentProfileScheduleSection {
 
         for (int i = 0; i < binding.cgAvailability.getChildCount(); i++) {
             View child = binding.cgAvailability.getChildAt(i);
-            if (!(child instanceof Chip)) continue;
+            if (!(child instanceof Chip))
+                continue;
             Chip other = (Chip) child;
             String otherTag = other.getText().toString();
-            if (otherTag.equals(selectedTag) || !other.isChecked()) continue;
+            if (otherTag.equals(selectedTag) || !other.isChecked())
+                continue;
 
             if (isWeekdayFlex && (otherTag.startsWith("MWF ") || otherTag.startsWith("TTh "))) {
                 other.setChecked(false);
@@ -356,8 +368,8 @@ public class StudentProfileScheduleSection {
         tilDay.addView(actvDay);
         dialogLayout.addView(tilDay);
 
-        final int[] startMinute = {isClassSchedule ? 8 * 60 : 13 * 60};
-        final int[] endMinute = {isClassSchedule ? 10 * 60 : 17 * 60};
+        final int[] startMinute = { isClassSchedule ? 8 * 60 : 13 * 60 };
+        final int[] endMinute = { isClassSchedule ? 10 * 60 : 17 * 60 };
 
         LinearLayout timeRow = new LinearLayout(context);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -423,7 +435,8 @@ public class StudentProfileScheduleSection {
                 .setPositiveButton("Add", (dialog, which) -> {
                     String selectedDay = ScheduleTimeUtil.normalizeDay(
                             actvDay.getText() != null ? actvDay.getText().toString() : "MON");
-                    if (selectedDay == null) selectedDay = "MON";
+                    if (selectedDay == null)
+                        selectedDay = "MON";
                     if (endMinute[0] <= startMinute[0]) {
                         Toast.makeText(context, "End time must be after start time.", Toast.LENGTH_SHORT).show();
                         return;
@@ -516,7 +529,8 @@ public class StudentProfileScheduleSection {
         String raw = binding.etMaxHoursPerWeek.getText() != null
                 ? binding.etMaxHoursPerWeek.getText().toString().trim()
                 : "";
-        if (raw.isEmpty()) return 0;
+        if (raw.isEmpty())
+            return 0;
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException ignored) {
