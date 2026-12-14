@@ -3,13 +3,15 @@ package com.example.studentcareerhub;
 import android.app.Application;
 import android.preference.PreferenceManager;
 
+import com.example.studentcareerhub.util.EmailVerificationGateObserver;
 import com.example.studentcareerhub.util.NotificationHelper;
 import com.example.studentcareerhub.util.ThemeHelper;
 
 import org.osmdroid.config.Configuration;
 
 /**
- * Application class for one-time initialization of OSMDroid and notification channels.
+ * Application class for one-time initialization of OSMDroid, notification channels,
+ * and email-verification action gates.
  */
 public class StudentCareerHubApp extends Application {
 
@@ -24,5 +26,6 @@ public class StudentCareerHubApp extends Application {
                 "StudentCareerHub/" + BuildConfig.VERSION_NAME + " (" + BuildConfig.APPLICATION_ID + ")");
 
         NotificationHelper.createChannels(this);
+        registerActivityLifecycleCallbacks(new EmailVerificationGateObserver());
     }
 }

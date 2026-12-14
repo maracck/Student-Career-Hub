@@ -204,4 +204,42 @@
     <string name="admin_reject_reason_name">Business name does not match permit</string>
     <string name="admin_reject_reason_incomplete">Incomplete information</string>
     <string name="admin_reject_note_hint">Optional note or custom reason</string>
+
+    <!-- Track E1: Accounts, Email Verification, 2FA, Verification Submission, Suspended & My Data -->
+    <string name="birth_date_hint">Birth Date (Required for Students)</string>
+    <string name="birth_date_helper">Used for age and minor safeguard checks. Locked once verified.</string>
+    <string name="consent_checkbox_label">I agree to the Privacy Policy and Terms of Service, including retaining chat messages for safety investigations.</string>
+    <string name="email_verification_title">Verify Your Email</string>
+    <string name="email_verification_subtitle">Applying for jobs, posting jobs, and sending messages require a verified email address.</string>
+    <string name="email_verification_check_btn">I\'ve Verified My Email</string>
+    <string name="email_verification_resend_btn">Resend Verification Email</string>
+    <string name="email_verification_browse_btn">Continue Browsing (Limited Access)</string>
+    <string name="email_verification_banner_title">Email not verified</string>
+    <string name="email_verification_banner_body">Verify your email to apply, post jobs, or send messages.</string>
+    <string name="email_verification_banner_action">Verify</string>
+    <string name="mfa_enroll_title">Two-Factor Authentication (2FA)</string>
+    <string name="mfa_challenge_title">2FA Verification</string>
+    <string name="mfa_challenge_subtitle">Enter the 6-digit code from your authenticator app to finish signing in.</string>
+    <string name="mfa_demo_note">Local RFC 6238 TOTP (30s step). Any external service fallback such as authenticatorapi.com is demo-only and not used here.</string>
+    <string name="verification_submission_title">Account Verification</string>
+    <string name="suspended_account_title">Account Suspended</string>
+    <string name="suspended_appeal_btn">Appeal Suspension</string>
+    <string name="suspended_refresh_btn">Refresh Account Status</string>
+    <string name="my_data_title">My Data &amp; Privacy</string>
+
+    <!-- Track E2: Admin Portal -->
+    <string name="admin_accounts_appeals">Accounts &amp; Appeals</string>
+    <string name="admin_job_review_title">Job Review</string>
+    <string name="admin_report_investigation_title">Report Investigation</string>
+    <string name="admin_conversation_evidence_title">Conversation Evidence</string>
+
+    <!-- Track B: Application Content, Resume & Legal -->
+    <string name="apply_form_title">Apply for Job</string>
+    <string name="resume_builder_title">Resume Builder</string>
+    <string name="privacy_policy_title">Privacy Policy</string>
+    <string name="terms_of_service_title">Terms of Service</string>
+    <string name="no_fee_short_notice">Safety notice: Legitimate employers must never charge fees, deposits, or advance payments.</string>
+    <string name="no_fee_notice_title">Important: Employers Must Never Charge Fees</string>
+    <string name="no_fee_notice_body">Never pay application fees, registration fees, deposits, or advance payments to apply or start work. Any request for payment violates platform rules and should be reported immediately.</string>
+    <string name="application_consent_checkbox">I understand and accept the Privacy Policy and Terms of Service, including retaining chat messages for safety investigations.</string>
 </resources>

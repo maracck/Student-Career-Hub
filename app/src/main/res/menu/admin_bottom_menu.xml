@@ -9,7 +9,15 @@
         android:icon="@drawable/ic_verified_user"
         android:title="@string/admin_tab_verifications" />
     <item
-        android:id="@+id/nav_admin_account"
-        android:icon="@drawable/ic_person"
-        android:title="@string/admin_tab_account" />
+        android:id="@+id/nav_admin_jobs"
+        android:icon="@drawable/ic_business"
+        android:title="Jobs" />
+    <item
+        android:id="@+id/nav_admin_reports"
+        android:icon="@drawable/ic_assignment"
+        android:title="Reports" />
+    <item
+        android:id="@+id/nav_admin_problems"
+        android:icon="@drawable/ic_chat"
+        android:title="Problems" />
 </menu>

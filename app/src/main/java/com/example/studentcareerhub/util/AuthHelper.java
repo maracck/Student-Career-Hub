@@ -33,9 +33,10 @@ public final class AuthHelper {
     }
 
     /**
-     * Signs out of FirebaseAuth and navigates to LoginActivity, clearing the back stack.
+     * Signs out of FirebaseAuth, clears local MFA session state, and navigates to LoginActivity.
      */
     public static void signOut(Context context) {
+        MfaSessionManager.clearSession(context);
         FirebaseAuth.getInstance().signOut();
         Intent intent = new Intent(context, LoginActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

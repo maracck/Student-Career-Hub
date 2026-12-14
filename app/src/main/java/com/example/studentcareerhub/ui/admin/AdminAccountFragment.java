@@ -12,7 +12,9 @@ import androidx.fragment.app.Fragment;
 
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.FragmentAdminAccountBinding;
-import com.example.studentcareerhub.ui.auth.LoginActivity;
+import com.example.studentcareerhub.ui.auth.MfaEnrollmentActivity;
+import com.example.studentcareerhub.ui.auth.MyDataActivity;
+import com.example.studentcareerhub.util.AuthHelper;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -40,19 +42,29 @@ public class AdminAccountFragment extends Fragment {
 
         loadAdminProfile();
 
+        binding.btnManageMfa.setOnClickListener(v ->
+                MfaEnrollmentActivity.start(requireContext(), AppConstants.ROLE_ADMIN, false, false));
+
+        binding.btnAdminMyData.setOnClickListener(v ->
+                MyDataActivity.start(requireContext()));
+
         binding.btnSignOut.setOnClickListener(v -> {
-            FirebaseAuth.getInstance().signOut();
-            Intent intent = new Intent(requireContext(), LoginActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
+            AuthHelper.signOut(requireContext());
             requireActivity().finish();
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadAdminProfile();
     }
 
     private void loadAdminProfile() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return;
         binding.tvAdminEmail.setText(user.getEmail() != null ? user.getEmail() : "");
+        String emailState = user.isEmailVerified() ? "Verified" : "Not verified";
 
         FirebaseFirestore.getInstance()
                 .collection(AppConstants.COL_USERS)
@@ -62,10 +74,13 @@ public class AdminAccountFragment extends Fragment {
                     if (binding == null || !doc.exists()) return;
                     String name = doc.getString("name");
                     String email = doc.getString("email");
+                    boolean mfaEnabled = Boolean.TRUE.equals(doc.getBoolean("mfaEnabled"));
                     binding.tvAdminName.setText(name != null && !name.isEmpty() ? name : "Admin");
                     if (email != null && !email.isEmpty()) {
                         binding.tvAdminEmail.setText(email);
                     }
+                    binding.tvAdminSecurityStatus.setText(
+                            "Email: " + emailState + "  •  2FA: " + (mfaEnabled ? "Enabled" : "Required"));
                 });
     }
 

@@ -41,11 +41,28 @@
         <!-- Admin -->
         <activity android:name=".ui.admin.AdminMainActivity" android:exported="false" />
         <activity android:name=".ui.admin.AdminVerificationDetailActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminStudentVerificationDetailActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminJobReviewActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminReportDetailActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminConversationReviewActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminAccountsAndAppealsActivity" android:exported="false" />
+        <activity android:name=".ui.admin.AdminAppealReviewActivity" android:exported="false" />
+        <activity android:name=".ui.admin.ReportFormActivity" android:exported="false" />
+        <activity android:name=".ui.admin.Stage0ToolsActivity" android:exported="false" />
 
         <!-- Student main -->
         <activity android:name=".ui.student.StudentMainActivity" android:exported="false" />
         <!-- Student screens -->
         <activity android:name=".ui.student.JobDetailActivity" android:exported="false" />
+        <activity
+            android:name=".ui.student.ApplyJobActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.student.ResumeBuilderActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.student.ApplicationDetailActivity" android:exported="false" />
 
         <!-- Employer main -->
         <activity android:name=".ui.employer.EmployerMainActivity" android:exported="false" />
@@ -54,10 +71,35 @@
         <activity android:name=".ui.employer.EditJobActivity" android:exported="false" />
         <activity android:name=".ui.employer.ApplicantsActivity" android:exported="false" />
         <activity android:name=".ui.employer.StudentProfileViewActivity" android:exported="false" />
+        <activity android:name=".ui.employer.EmployerPublicProfileActivity" android:exported="false" />
+
+        <!-- Auth & Account stubs -->
+        <activity android:name=".ui.auth.VerificationSubmissionActivity" android:exported="false" />
+        <activity android:name=".ui.auth.MyDataActivity" android:exported="false" />
+        <activity android:name=".ui.auth.EmailVerificationActivity" android:exported="false" />
+        <activity
+            android:name=".ui.auth.MfaEnrollmentActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.auth.MfaChallengeActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.auth.SuspendedAccountActivity" android:exported="false" />
+
+        <!-- Support & Offer stubs -->
+        <activity
+            android:name=".ui.support.ProblemThreadActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.support.HelpActivity" android:exported="false" />
+        <activity android:name=".ui.offer.OfferDetailActivity" android:exported="false" />
 
         <!-- Common -->
         <activity android:name=".ui.common.MapPickerActivity" android:exported="false" />
         <activity android:name=".ui.common.NotificationsActivity" android:exported="false" />
+        <activity android:name=".ui.common.DocumentViewerActivity" android:exported="false" />
+        <activity android:name=".ui.common.LegalDocumentActivity" android:exported="false" />
 
         <!-- Chat -->
         <activity

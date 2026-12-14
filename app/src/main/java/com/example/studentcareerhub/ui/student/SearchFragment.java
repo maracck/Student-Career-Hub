@@ -25,12 +25,16 @@ import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.local.AppDatabase;
 import com.example.studentcareerhub.data.local.JobDao;
 import com.example.studentcareerhub.data.local.JobEntity;
+import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Job;
 import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentSearchBinding;
+import com.example.studentcareerhub.service.schedule.ScheduleTimeUtil;
+import com.example.studentcareerhub.service.schedule.StudentScheduleLoader;
 import com.example.studentcareerhub.ui.adapter.JobAdapter;
 import com.example.studentcareerhub.util.MapTileHelper;
+import com.example.studentcareerhub.util.MatchingUtil;
 import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.tabs.TabLayout;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -42,9 +46,11 @@ import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,6 +69,8 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     private final List<Job> filteredBrowseJobs = new ArrayList<>();
     private final List<Job> savedJobs = new ArrayList<>();
     private final Set<String> savedJobIds = new HashSet<>();
+    private final List<Application> studentApplications = new ArrayList<>();
+    private final Map<String, MatchingUtil.MatchResult> matchResultsByJobId = new HashMap<>();
 
     private FilterBottomSheet.FilterState filterState = new FilterBottomSheet.FilterState();
     private Student currentStudent;
@@ -105,11 +113,14 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         dbExecutor = Executors.newSingleThreadExecutor();
 
         setupRecyclerView();
-        binding.swipeRefresh.setOnRefreshListener(this::loadActiveJobs);
+        binding.swipeRefresh.setOnRefreshListener(() -> {
+            loadStudentScheduleContext();
+            loadActiveJobs();
+        });
         setupTabs();
         setupSearchAndButtons();
         observeSavedJobs();
-        loadStudentProfile();
+        loadStudentScheduleContext();
         loadActiveJobs();
     }
 
@@ -167,7 +178,11 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
         binding.btnFilters.setOnClickListener(v -> {
             List<String> studentSchedules = currentStudent != null ? currentStudent.scheduleAvailable : null;
-            FilterBottomSheet sheet = FilterBottomSheet.newInstance(filterState, studentSchedules);
+            boolean hasDetailedSchedule = currentStudent != null
+                    && ((currentStudent.availability != null && !currentStudent.availability.isEmpty())
+                    || (currentStudent.classSchedule != null && !currentStudent.classSchedule.isEmpty()));
+            FilterBottomSheet sheet = FilterBottomSheet.newInstance(
+                    filterState, studentSchedules, hasDetailedSchedule);
             sheet.setOnFiltersAppliedListener(newState -> {
                 filterState = newState;
                 if (filterState.sortBy == FilterBottomSheet.SortBy.NEAREST) {
@@ -212,16 +227,26 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         });
     }
 
-    private void loadStudentProfile() {
-        String uid = FirestoreHelper.getInstance().getCurrentUid();
-        if (uid == null)
-            return;
-        FirestoreHelper.getInstance().studentDoc(uid).get()
-                .addOnSuccessListener(doc -> {
-                    if (doc.exists()) {
-                        currentStudent = doc.toObject(Student.class);
-                    }
-                });
+    private void loadStudentScheduleContext() {
+        StudentScheduleLoader.loadForCurrentStudent((student, applications) -> {
+            if (!isAdded() || binding == null) return;
+            currentStudent = student;
+            studentApplications.clear();
+            studentApplications.addAll(applications);
+            recomputeMatchScores();
+            applyFiltersAndDisplay();
+        });
+    }
+
+    private void recomputeMatchScores() {
+        matchResultsByJobId.clear();
+        if (!allActiveJobs.isEmpty()) {
+            matchResultsByJobId.putAll(MatchingUtil.rankJobsByMatch(
+                    currentStudent, allActiveJobs, studentApplications, new Date()));
+        }
+        if (jobAdapter != null) {
+            jobAdapter.setMatchResults(matchResultsByJobId);
+        }
     }
 
     private void loadActiveJobs() {
@@ -234,7 +259,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         }
 
         FirestoreHelper.getInstance().jobsCol()
-                .whereEqualTo("status", AppConstants.JOB_ACTIVE)
+                .whereEqualTo("jobState", AppConstants.JOB_STATE_ACTIVE)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null)
@@ -244,14 +269,19 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     allActiveJobs.clear();
+                    Date now = new Date();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Job job = doc.toObject(Job.class);
                         if (job != null) {
                             job.jobId = doc.getId();
+                            if (!MatchingUtil.isJobOpenForStudents(job, now)) {
+                                continue;
+                            }
                             job.isSaved = savedJobIds.contains(job.jobId);
                             allActiveJobs.add(job);
                         }
                     }
+                    recomputeMatchScores();
                     applyFiltersAndDisplay();
                 })
                 .addOnFailureListener(e -> {
@@ -295,17 +325,21 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         }
 
         // Browse tab filtering
+        Date now = new Date();
         filteredBrowseJobs.clear();
         for (Job job : allActiveJobs) {
+            if (!MatchingUtil.isJobOpenForStudents(job, now))
+                continue;
             if (!matchesKeyword(job, query))
                 continue;
             if (!matchesCategory(job))
                 continue;
-            if (job.salary < filterState.minSalary)
+            double effectivePay = job.payAmount > 0 ? job.payAmount : job.salary;
+            if (effectivePay < filterState.minSalary)
                 continue;
             if (filterState.verifiedOnly && !job.isVerified)
                 continue;
-            if (!matchesSchedule(job))
+            if (!matchesSchedule(job, now))
                 continue;
             filteredBrowseJobs.add(job);
         }
@@ -347,17 +381,15 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         return filterState.category.equalsIgnoreCase(job.category != null ? job.category.trim() : "");
     }
 
-    private boolean matchesSchedule(Job job) {
-        List<String> targetSchedules = new ArrayList<>(filterState.selectedSchedules);
-        if (filterState.matchMySchedule && currentStudent != null && currentStudent.scheduleAvailable != null) {
-            for (String s : currentStudent.scheduleAvailable) {
-                if (s != null && !targetSchedules.contains(s)) {
-                    targetSchedules.add(s);
-                }
-            }
+    private boolean matchesSchedule(Job job, Date now) {
+        if (filterState.matchMySchedule
+                && !MatchingUtil.matchesStudentAvailability(currentStudent, job, studentApplications, now)) {
+            return false;
         }
-        if (targetSchedules.isEmpty())
+        List<String> targetSchedules = new ArrayList<>(filterState.selectedSchedules);
+        if (targetSchedules.isEmpty()) {
             return true;
+        }
 
         List<String> jobSchedules = job.getScheduleList();
         for (String jobTag : jobSchedules) {
@@ -368,12 +400,41 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                 }
             }
         }
-        return false;
+        // Fallback: match against structured workDays when job has no legacy scheduleText
+        if (jobSchedules.isEmpty() && job.workDays != null && !job.workDays.isEmpty()) {
+            Set<String> normalizedJobDays = ScheduleTimeUtil.normalizeDays(job.workDays);
+            for (String target : targetSchedules) {
+                String trimmedTarget = target.trim();
+                if ("Saturday".equalsIgnoreCase(trimmedTarget) && normalizedJobDays.contains("SAT")) return true;
+                if ("Sunday".equalsIgnoreCase(trimmedTarget) && normalizedJobDays.contains("SUN")) return true;
+                if ("Weekends (Flexible)".equalsIgnoreCase(trimmedTarget)
+                        && (normalizedJobDays.contains("SAT") || normalizedJobDays.contains("SUN"))) return true;
+                if ("Weekdays (Flexible)".equalsIgnoreCase(trimmedTarget)
+                        && (normalizedJobDays.contains("MON") || normalizedJobDays.contains("TUE")
+                        || normalizedJobDays.contains("WED") || normalizedJobDays.contains("THU")
+                        || normalizedJobDays.contains("FRI"))) return true;
+                if (trimmedTarget.startsWith("MWF")
+                        && (normalizedJobDays.contains("MON") || normalizedJobDays.contains("WED") || normalizedJobDays.contains("FRI"))) {
+                    return true;
+                }
+                if (trimmedTarget.startsWith("TTh")
+                        && (normalizedJobDays.contains("TUE") || normalizedJobDays.contains("THU"))) {
+                    return true;
+                }
+            }
+        }
+        return filterState.matchMySchedule && jobSchedules.isEmpty();
     }
 
     private void sortBrowseJobs() {
-        if (filterState.sortBy == FilterBottomSheet.SortBy.SALARY_DESC) {
-            Collections.sort(filteredBrowseJobs, (a, b) -> Double.compare(b.salary, a.salary));
+        if (filterState.sortBy == FilterBottomSheet.SortBy.BEST_MATCH) {
+            MatchingUtil.sortJobsByMatch(filteredBrowseJobs, matchResultsByJobId);
+        } else if (filterState.sortBy == FilterBottomSheet.SortBy.SALARY_DESC) {
+            Collections.sort(filteredBrowseJobs, (firstJob, secondJob) -> {
+                double firstPay = firstJob.payAmount > 0 ? firstJob.payAmount : firstJob.salary;
+                double secondPay = secondJob.payAmount > 0 ? secondJob.payAmount : secondJob.salary;
+                return Double.compare(secondPay, firstPay);
+            });
         } else if (filterState.sortBy == FilterBottomSheet.SortBy.NEAREST) {
             Collections.sort(filteredBrowseJobs, (a, b) -> {
                 float distA = distanceToJobMeters(a);
@@ -571,6 +632,9 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
     @Override
     public void onResume() {
         super.onResume();
+        if (hasLoadedOnce) {
+            loadStudentScheduleContext();
+        }
         if (binding != null && mapInitialized) {
             binding.mapView.onResume();
         }

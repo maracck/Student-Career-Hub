@@ -1,6 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -11,10 +12,22 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'ADMIN';
     }
 
-    // Admin invite codes: individual code lookup allowed for registration; only admins can create/list/delete
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedStudent() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/students/$(request.auth.uid))
+        && get(/databases/$(database)/documents/students/$(request.auth.uid)).data.get('isVerified', false) == true;
+    }
+
+    // Admin invite codes: kept compatible with existing admin invite lookups;
+    // direct ADMIN signup on /users is blocked for non-admins below (set ADMIN role manually in Console).
     match /adminInvites/{code} {
       allow get: if true;
       allow list, create, delete: if isAdmin();
@@ -25,41 +38,84 @@ service cloud.firestore {
       );
     }
 
-    // User profiles: readable by signed-in users; role protected on create and immutable on update
+    // User profiles:
+    // - Sign-up role limited strictly to STUDENT or EMPLOYER (ADMIN is set manually in Console).
+    // - Non-admins cannot change role, isVerified, accountState, suspendedReason, or suspendedReportId.
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create: if isOwner(uid) && (
-        request.resource.data.role in ['STUDENT', 'EMPLOYER']
-        || (
-          request.resource.data.role == 'ADMIN'
-          && request.resource.data.inviteCode is string
-          && exists(/databases/$(database)/documents/adminInvites/$(request.resource.data.inviteCode))
-          && get(/databases/$(database)/documents/adminInvites/$(request.resource.data.inviteCode)).data.get('active', false) == true
-        )
+      allow create: if isAdmin() || (
+        isOwner(uid)
+        && request.resource.data.get('role', '') in ['STUDENT', 'EMPLOYER']
+        && request.resource.data.get('accountState', 'ACTIVE') == 'ACTIVE'
+        && request.resource.data.get('isVerified', false) == false
       );
-      allow update: if isOwner(uid)
-        && request.resource.data.get('role', '') == resource.data.get('role', '');
-      allow delete: if isOwner(uid);
-    }
-
-    // Student profiles: readable by signed-in users (for employers viewing applicants), writable only by owner
-    match /students/{uid} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isOwner(uid);
-    }
-
-    // Employer profiles: readable by signed-in users, writable by owner (cannot self-verify) or admin
-    match /employers/{uid} {
-      allow read: if isSignedIn();
-      allow create: if isOwner(uid)
-        && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false)
-        && request.resource.data.get('verificationStatus', 'UNVERIFIED') == 'UNVERIFIED';
       allow update: if isAdmin() || (
         isOwner(uid)
-        && (!('isVerified' in request.resource.data) || request.resource.data.isVerified == resource.data.isVerified)
-        && request.resource.data.get('verificationStatus', 'UNVERIFIED') in ['UNVERIFIED', 'PENDING']
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'isVerified', 'accountState', 'suspendedReason', 'suspendedReportId'
+        ])
       );
-      allow delete: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+
+      // Private user docs (e.g. TOTP secret at /users/{uid}/private/mfa): owner only.
+      match /private/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Student profiles:
+    // - Non-admins cannot self-verify or alter verificationStatus to APPROVED/REJECTED.
+    // - Non-admins cannot change birthDate once isVerified == true.
+    match /students/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || (
+        isOwner(uid)
+        && request.resource.data.get('isVerified', false) == false
+        && request.resource.data.get('verificationStatus', 'NOT_SUBMITTED') in ['NOT_SUBMITTED', 'PENDING']
+      );
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isVerified', 'verificationRejectedReason'])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationStatus'])
+          || (
+            resource.data.get('isVerified', false) == false
+            && request.resource.data.get('verificationStatus', 'NOT_SUBMITTED') in ['NOT_SUBMITTED', 'PENDING']
+          )
+        )
+        && (
+          resource.data.get('isVerified', false) == false
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['birthDate'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Employer profiles:
+    // - Non-admins cannot change isVerified or self-approve verificationStatus.
+    // - Owner may move non-verified verificationStatus to PENDING when submitting documents.
+    match /employers/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || (
+        isOwner(uid)
+        && request.resource.data.get('isVerified', false) == false
+        && request.resource.data.get('verificationStatus', 'UNVERIFIED') in ['UNVERIFIED', 'NOT_SUBMITTED', 'PENDING']
+      );
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'isVerified', 'verifiedAt', 'reviewedBy', 'reviewedAt', 'rejectionReason'
+        ])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationStatus'])
+          || (
+            resource.data.get('isVerified', false) == false
+            && request.resource.data.get('verificationStatus', 'UNVERIFIED') != 'VERIFIED'
+            && request.resource.data.get('verificationStatus', 'UNVERIFIED') in ['UNVERIFIED', 'NOT_SUBMITTED', 'PENDING']
+          )
+        )
+      );
+      allow delete: if isAdmin();
 
       match /verificationHistory/{entryId} {
         allow read: if isAdmin() || isOwner(uid);
@@ -67,38 +123,163 @@ service cloud.firestore {
       }
     }
 
-    // Job postings: readable by signed-in users, writable only by the owning employer
+    // Private verification documents (school IDs and business permits):
+    // - Readable and writable by owner; readable (and writable for cleanup/review if needed) by admin.
+    // - Blocked for everyone else, including employers.
+    match /verificationDocs/{ownerUid}/files/{fileId} {
+      allow read, write: if isOwner(ownerUid) || isAdmin();
+    }
+
+    // Shared application uploads (resumes and attachments)
+    match /sharedUploads/{fileId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // Job postings:
+    // - Creating a job requires email_verified == true.
+    // - While ACTIVE or PAUSED, owning employer may only change pendingEdit, pendingEditSubmittedAt,
+    //   jobState, slotsFilled (and legacy status mirror). Admins can change any field.
     match /jobs/{jobId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.employerId == request.auth.uid;
-      allow update, delete: if isSignedIn() && resource.data.employerId == request.auth.uid;
+      allow create: if isAdmin() || (
+        isEmailVerified()
+        && request.resource.data.employerId == request.auth.uid
+      );
+      allow update: if isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.employerId == request.auth.uid
+          && (
+            !(resource.data.get('jobState', '') in ['ACTIVE', 'PAUSED'])
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'pendingEdit', 'pendingEditSubmittedAt', 'jobState', 'slotsFilled', 'status'
+            ])
+          )
+        )
+        || (
+          // Allows atomic 1-slot decrement when a HIRED student backs out before start date
+          isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slotsFilled', 'jobState', 'status'])
+          && request.resource.data.slotsFilled == resource.data.get('slotsFilled', 1) - 1
+        );
+      allow delete: if isAdmin() || (
+        isSignedIn()
+        && resource.data.employerId == request.auth.uid
+        && !(resource.data.get('jobState', '') in ['ACTIVE', 'PAUSED', 'FILLED'])
+      );
     }
 
-    // Applications: readable/updatable only by the student or employer involved
+    // Applications:
+    // - Creating requires email_verified == true AND student profile isVerified == true.
+    // - Readable/updatable by involved student, employer, or admin.
     match /applications/{appId} {
-      allow read: if isSignedIn()
-        && (resource.data.studentId == request.auth.uid || resource.data.employerId == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.studentId == request.auth.uid;
-      allow update: if isSignedIn()
-        && (resource.data.studentId == request.auth.uid || resource.data.employerId == request.auth.uid);
-      allow delete: if isSignedIn() && resource.data.studentId == request.auth.uid;
-    }
+      allow read: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid
+        || resource.data.employerId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isAdmin() || (
+        isEmailVerified()
+        && request.resource.data.studentId == request.auth.uid
+        && isVerifiedStudent()
+      );
+      allow update: if isSignedIn() && (
+        resource.data.studentId == request.auth.uid
+        || resource.data.employerId == request.auth.uid
+        || isAdmin()
+      );
+      allow delete: if isAdmin();
 
-    // Conversations and messages: accessible only to participants
-    match /conversations/{convId} {
-      allow read, update: if isSignedIn() && request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn() && request.auth.uid in request.resource.data.participants;
+      match /statusHistory/{entryId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+          || isAdmin()
+        );
+        allow create: if isSignedIn() && (
+          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+          || isAdmin()
+        );
+        allow update, delete: if isAdmin();
+      }
 
-      match /messages/{msgId} {
-        allow read, create, update: if isSignedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+      match /interviews/{interviewId} {
+        allow read, write: if isSignedIn() && (
+          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+          || isAdmin()
+        );
       }
     }
 
-    // Notifications: readable and updatable only by recipient userId; creatable by signed-in users
-    match /notifications/{notifId} {
-      allow read, update: if isSignedIn() && resource.data.userId == request.auth.uid;
+    // Collection-group query on statusHistory for Admin Audit Log screen (Track E2)
+    match /{path=**}/statusHistory/{entryId} {
+      allow read: if isAdmin();
+    }
+
+    // Conversations and messages:
+    // - Readable and creatable only by participants and admins.
+    // - Creating a message requires email_verified == true.
+    // - Messages cannot be edited or deleted after sending.
+    match /conversations/{convId} {
+      allow read, update: if isSignedIn() && (
+        request.auth.uid in resource.data.participants || isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        request.auth.uid in request.resource.data.participants || isAdmin()
+      );
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants
+          || isAdmin()
+        );
+        allow create: if isAdmin() || (
+          isEmailVerified()
+          && request.resource.data.senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    // Reports (misconduct & fraud)
+    match /reports/{reportId} {
+      allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Problems & support threads (including suspension appeals)
+    match /problems/{problemId} {
+      allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow read, update: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read, create: if isSignedIn() && (
+          get(/databases/$(database)/documents/problems/$(problemId)).data.reporterId == request.auth.uid
+          || isAdmin()
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    // Audit logs (non-status actions)
+    match /auditLogs/{logId} {
       allow create: if isSignedIn();
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow read, update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn();
+      allow delete: if isAdmin();
     }
   }
 }

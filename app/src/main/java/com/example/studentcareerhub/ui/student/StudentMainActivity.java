@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -12,7 +13,12 @@ import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.navigation.ui.NavigationUI;
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityStudentMainBinding;
+import com.example.studentcareerhub.ui.auth.EmailVerificationActivity;
+import com.example.studentcareerhub.util.AccountGateHelper;
+import com.example.studentcareerhub.util.AuthHelper;
+import com.example.studentcareerhub.util.EmailVerificationHelper;
 import com.example.studentcareerhub.util.NotificationBellHelper;
 import com.example.studentcareerhub.util.NotificationHelper;
 import com.google.firebase.firestore.ListenerRegistration;
@@ -46,6 +52,21 @@ public class StudentMainActivity extends AppCompatActivity {
         notifListener = NotificationBellHelper.attach(this, binding.toolbar);
         NotificationHelper.createChannels(this);
         requestNotificationPermissionIfNeeded();
+        binding.btnBannerVerifyEmail.setOnClickListener(view ->
+                EmailVerificationActivity.start(this, AppConstants.ROLE_STUDENT, true));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        AccountGateHelper.verifyActiveSessionOnStart(this, AppConstants.ROLE_STUDENT);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean needsEmailVerify = AuthHelper.isLoggedIn() && !EmailVerificationHelper.isEmailVerified();
+        binding.cardEmailVerifyBanner.setVisibility(needsEmailVerify ? View.VISIBLE : View.GONE);
     }
 
     private void requestNotificationPermissionIfNeeded() {

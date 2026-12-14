@@ -13,8 +13,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityAccountCreatedBinding;
-import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
-import com.example.studentcareerhub.ui.student.StudentMainActivity;
+import com.example.studentcareerhub.util.AccountGateHelper;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 /**
  * Full-screen confirmation shown after account registration with role-specific next steps.
@@ -22,6 +23,7 @@ import com.example.studentcareerhub.ui.student.StudentMainActivity;
 public class AccountCreatedActivity extends AppCompatActivity {
 
     public static final String EXTRA_ROLE = "extra_role";
+    public static final String EXTRA_NEEDS_EMAIL_VERIFY = "extra_needs_email_verify";
 
     private ActivityAccountCreatedBinding binding;
     private String role;
@@ -85,16 +87,12 @@ public class AccountCreatedActivity extends AppCompatActivity {
     }
 
     private void navigateToDashboard(boolean openProfile) {
-        Intent intent;
-        if (AppConstants.ROLE_EMPLOYER.equals(role)) {
-            intent = new Intent(this, EmployerMainActivity.class);
-            intent.putExtra(EmployerMainActivity.EXTRA_OPEN_PROFILE, openProfile);
-        } else {
-            intent = new Intent(this, StudentMainActivity.class);
-            intent.putExtra(StudentMainActivity.EXTRA_OPEN_PROFILE, openProfile);
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(intent);
-        finish();
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        AccountGateHelper.routeAuthenticatedUser(
+                this,
+                currentUser,
+                false,
+                openProfile,
+                null);
     }
 }

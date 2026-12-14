@@ -11,6 +11,7 @@ public class Message {
     public String senderName;
     public String text;
     public boolean read;
+    public boolean warningFlagged;
     @ServerTimestamp
     public Date timestamp;
 

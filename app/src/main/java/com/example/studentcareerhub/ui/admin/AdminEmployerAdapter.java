@@ -67,9 +67,8 @@ public class AdminEmployerAdapter extends RecyclerView.Adapter<AdminEmployerAdap
         }
 
         void bind(Employer employer) {
-            String name = employer.businessName != null && !employer.businessName.trim().isEmpty()
-                    ? employer.businessName.trim()
-                    : "Unnamed Business";
+            String effectiveName = employer.getEffectiveCompanyName();
+            String name = !effectiveName.isEmpty() ? effectiveName : "Unnamed Business";
             binding.tvBusinessName.setText(name);
 
             String address = employer.getDisplayAddress();

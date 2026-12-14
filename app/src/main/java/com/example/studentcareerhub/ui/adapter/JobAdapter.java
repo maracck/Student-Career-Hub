@@ -1,26 +1,37 @@
 package com.example.studentcareerhub.ui.adapter;
 
+import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
+
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
+
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.data.model.Employer;
 import com.example.studentcareerhub.data.model.Job;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
+import com.example.studentcareerhub.service.schedule.ScheduleTimeUtil;
+import com.example.studentcareerhub.ui.employer.EmployerPublicProfileActivity;
 import com.example.studentcareerhub.util.DateUtil;
+import com.example.studentcareerhub.util.MatchingUtil;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
 
@@ -30,6 +41,7 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
     }
 
     private List<Job> jobs = new ArrayList<>();
+    private final Map<String, MatchingUtil.MatchResult> matchResultsByJobId = new HashMap<>();
     private final OnJobClickListener listener;
     private static final Map<String, String> employerNameCache = new HashMap<>();
 
@@ -39,6 +51,14 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
 
     public void setJobs(List<Job> jobs) {
         this.jobs = jobs != null ? jobs : new ArrayList<>();
+        notifyDataSetChanged();
+    }
+
+    public void setMatchResults(@Nullable Map<String, MatchingUtil.MatchResult> matchResults) {
+        matchResultsByJobId.clear();
+        if (matchResults != null) {
+            matchResultsByJobId.putAll(matchResults);
+        }
         notifyDataSetChanged();
     }
 
@@ -60,7 +80,10 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         Job job = jobs.get(position);
-        holder.bind(job, listener, position);
+        MatchingUtil.MatchResult matchResult = job.jobId != null
+                ? matchResultsByJobId.get(job.jobId)
+                : null;
+        holder.bind(job, matchResult, listener, position);
     }
 
     @Override
@@ -70,6 +93,8 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         TextView tvTitle, tvEmployer, tvSalary, tvCategory, tvLocation, tvPostedDate;
+        TextView tvMatchIndicator, tvMatchReason;
+        View layoutEmployerRow;
         ImageView ivVerifiedBadge;
         ImageButton btnSave;
         ChipGroup chipGroup;
@@ -82,17 +107,33 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
             tvCategory = itemView.findViewById(R.id.tvCategory);
             tvLocation = itemView.findViewById(R.id.tvLocation);
             tvPostedDate = itemView.findViewById(R.id.tvPostedDate);
+            tvMatchIndicator = itemView.findViewById(R.id.tvMatchIndicator);
+            tvMatchReason = itemView.findViewById(R.id.tvMatchReason);
+            layoutEmployerRow = itemView.findViewById(R.id.layoutEmployerRow);
             ivVerifiedBadge = itemView.findViewById(R.id.ivVerifiedBadge);
             btnSave = itemView.findViewById(R.id.btnSave);
             chipGroup = itemView.findViewById(R.id.chipGroupTags);
         }
 
-        void bind(Job job, OnJobClickListener listener, int position) {
+        void bind(
+                Job job,
+                @Nullable MatchingUtil.MatchResult matchResult,
+                OnJobClickListener listener,
+                int position) {
+            Context context = itemView.getContext();
             tvTitle.setText(job.title);
             bindEmployerName(job);
 
-            NumberFormat nf = NumberFormat.getInstance(new Locale("en", "PH"));
-            tvSalary.setText(job.salary <= 0 ? "Unpaid" : "₱" + nf.format(job.salary) + "/day");
+            if (job.employerId != null && !job.employerId.trim().isEmpty()) {
+                layoutEmployerRow.setClickable(true);
+                layoutEmployerRow.setOnClickListener(v ->
+                        EmployerPublicProfileActivity.start(context, job.employerId.trim()));
+            } else {
+                layoutEmployerRow.setClickable(false);
+                layoutEmployerRow.setOnClickListener(null);
+            }
+
+            tvSalary.setText(formatCompensation(job));
 
             if (job.category != null && !job.category.trim().isEmpty()) {
                 tvCategory.setText(job.category.trim());
@@ -101,22 +142,91 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
                 tvCategory.setVisibility(View.GONE);
             }
 
-            tvLocation.setText(formatLocation(job.location));
+            bindMatchIndicator(context, matchResult);
 
+            tvLocation.setText(formatLocation(job.location));
             ivVerifiedBadge.setVisibility(job.isVerified ? View.VISIBLE : View.GONE);
 
             btnSave.setImageResource(job.isSaved
                     ? R.drawable.ic_star_filled
                     : R.drawable.ic_star_outline);
-            btnSave.setColorFilter(ContextCompat.getColor(itemView.getContext(),
+            btnSave.setColorFilter(ContextCompat.getColor(context,
                     job.isSaved ? R.color.primary : R.color.text_secondary));
 
+            bindScheduleChips(job);
+
+            tvPostedDate.setText(job.createdAt != null ? DateUtil.getRelativeTime(job.createdAt) : "");
+
+            itemView.setOnClickListener(v -> {
+                if (listener != null) listener.onJobClick(job);
+            });
+            btnSave.setOnClickListener(v -> {
+                if (listener != null) listener.onSaveClick(job, position);
+            });
+        }
+
+        private void bindMatchIndicator(
+                @NonNull Context context,
+                @Nullable MatchingUtil.MatchResult matchResult) {
+            if (matchResult == null) {
+                tvMatchIndicator.setVisibility(View.GONE);
+                tvMatchReason.setVisibility(View.GONE);
+                return;
+            }
+            tvMatchIndicator.setVisibility(View.VISIBLE);
+            tvMatchIndicator.setText(matchResult.badgeLabel);
+
+            int badgeTextColor;
+            int reasonTextColor;
+            switch (matchResult.level) {
+                case GREAT_MATCH:
+                case GOOD_MATCH:
+                    badgeTextColor = ContextCompat.getColor(context, R.color.secondary_dark);
+                    reasonTextColor = ContextCompat.getColor(context, R.color.secondary_dark);
+                    break;
+                case CONFLICT:
+                case INELIGIBLE:
+                    badgeTextColor = ContextCompat.getColor(context, R.color.error);
+                    reasonTextColor = ContextCompat.getColor(context, R.color.error);
+                    break;
+                case FAIR_MATCH:
+                    badgeTextColor = ContextCompat.getColor(context, R.color.primary_dark);
+                    reasonTextColor = ContextCompat.getColor(context, R.color.text_secondary);
+                    break;
+                default:
+                    badgeTextColor = ContextCompat.getColor(context, R.color.text_secondary);
+                    reasonTextColor = ContextCompat.getColor(context, R.color.text_secondary);
+                    break;
+            }
+            tvMatchIndicator.setTextColor(badgeTextColor);
+
+            if (!ScheduleTimeUtil.isBlank(matchResult.summaryReason)) {
+                tvMatchReason.setText(matchResult.summaryReason);
+                tvMatchReason.setTextColor(reasonTextColor);
+                tvMatchReason.setVisibility(View.VISIBLE);
+            } else {
+                tvMatchReason.setVisibility(View.GONE);
+            }
+        }
+
+        private void bindScheduleChips(@NonNull Job job) {
             chipGroup.removeAllViews();
             List<String> scheduleTags = new ArrayList<>();
             for (String tag : job.getScheduleList()) {
                 String trimmed = tag.trim();
                 if (!trimmed.isEmpty()) scheduleTags.add(trimmed);
             }
+
+            if (scheduleTags.isEmpty()) {
+                Set<String> workDays = ScheduleTimeUtil.normalizeDays(job.workDays);
+                if (!workDays.isEmpty()) {
+                    String daysLabel = ScheduleTimeUtil.joinDays(workDays);
+                    String timeRange = ScheduleTimeUtil.formatDisplayRange(job.startTime, job.endTime);
+                    addScheduleChip(!timeRange.isEmpty() ? daysLabel + " · " + timeRange : daysLabel);
+                }
+                return;
+            }
+
             if (scheduleTags.size() >= 8) {
                 addScheduleChip("All days");
             } else if (scheduleTags.size() > 2) {
@@ -128,15 +238,22 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
                     addScheduleChip(tag);
                 }
             }
+        }
 
-            tvPostedDate.setText(job.createdAt != null ? DateUtil.getRelativeTime(job.createdAt) : "");
-
-            itemView.setOnClickListener(v -> {
-                if (listener != null) listener.onJobClick(job);
-            });
-            btnSave.setOnClickListener(v -> {
-                if (listener != null) listener.onSaveClick(job, position);
-            });
+        @NonNull
+        private String formatCompensation(@NonNull Job job) {
+            double amount = job.payAmount > 0 ? job.payAmount : job.salary;
+            if (amount <= 0) {
+                return AppConstants.JOB_TYPE_OJT.equals(job.jobType) ? "OJT / Unpaid" : "Unpaid";
+            }
+            NumberFormat numberFormat = NumberFormat.getInstance(new Locale("en", "PH"));
+            String suffix = "/day";
+            if (AppConstants.PAY_TYPE_HOURLY.equals(job.payType)) {
+                suffix = "/hr";
+            } else if (AppConstants.PAY_TYPE_MONTHLY.equals(job.payType)) {
+                suffix = "/mo";
+            }
+            return "₱" + numberFormat.format(amount) + suffix;
         }
 
         private void bindEmployerName(Job job) {
@@ -153,15 +270,15 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
                     tvEmployer.setVisibility(cached.isEmpty() ? View.GONE : View.VISIBLE);
                     return;
                 }
-                tvEmployer.setText("");
-                tvEmployer.setVisibility(View.GONE);
-                String empId = job.employerId;
-                FirestoreHelper.getInstance().employersCol().document(empId).get()
+                tvEmployer.setText("View Employer Profile");
+                tvEmployer.setVisibility(View.VISIBLE);
+                String employerId = job.employerId;
+                FirestoreHelper.getInstance().employersCol().document(employerId).get()
                         .addOnSuccessListener(doc -> {
-                            String biz = doc.getString("businessName");
-                            String name = (biz != null && !biz.trim().isEmpty()) ? biz.trim() : "";
-                            employerNameCache.put(empId, name);
-                            if (!name.isEmpty() && empId.equals(job.employerId)) {
+                            Employer employer = doc.toObject(Employer.class);
+                            String name = employer != null ? employer.getEffectiveCompanyName() : "";
+                            employerNameCache.put(employerId, name);
+                            if (!name.isEmpty() && employerId.equals(job.employerId)) {
                                 job.employerName = name;
                                 tvEmployer.setText(name);
                                 tvEmployer.setVisibility(View.VISIBLE);

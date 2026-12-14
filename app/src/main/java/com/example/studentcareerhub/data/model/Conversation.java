@@ -13,6 +13,7 @@ public class Conversation {
     public Map<String, String> participantNames; // uid -> display name
     public String jobId;
     public String jobTitle;
+    public String applicationId; // optional link to the originating application
     public String lastMessage;
     @ServerTimestamp
     public Date lastTimestamp;

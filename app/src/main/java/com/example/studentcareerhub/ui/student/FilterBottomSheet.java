@@ -20,6 +20,7 @@ import java.util.List;
 public class FilterBottomSheet extends BottomSheetDialogFragment {
 
     public enum SortBy {
+        BEST_MATCH,
         NEWEST,
         SALARY_DESC,
         NEAREST
@@ -31,7 +32,7 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
         public List<String> selectedSchedules = new ArrayList<>();
         public boolean matchMySchedule = false;
         public boolean verifiedOnly = false;
-        public SortBy sortBy = SortBy.NEWEST;
+        public SortBy sortBy = SortBy.BEST_MATCH;
 
         public FilterState() {}
 
@@ -54,14 +55,23 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
     private BottomSheetFiltersBinding binding;
     private FilterState initialState = new FilterState();
     private List<String> studentSchedules = new ArrayList<>();
+    private boolean hasDetailedSchedule = false;
     private OnFiltersAppliedListener listener;
 
     public static FilterBottomSheet newInstance(FilterState currentState, @Nullable List<String> studentSchedules) {
+        return newInstance(currentState, studentSchedules, false);
+    }
+
+    public static FilterBottomSheet newInstance(
+            FilterState currentState,
+            @Nullable List<String> studentSchedules,
+            boolean hasDetailedSchedule) {
         FilterBottomSheet sheet = new FilterBottomSheet();
         sheet.initialState = new FilterState(currentState);
         if (studentSchedules != null) {
             sheet.studentSchedules = new ArrayList<>(studentSchedules);
         }
+        sheet.hasDetailedSchedule = hasDetailedSchedule;
         return sheet;
     }
 
@@ -126,11 +136,12 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
 
         binding.switchMatchSchedule.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
-                if (studentSchedules == null || studentSchedules.isEmpty()) {
+                boolean hasAnySchedule = (studentSchedules != null && !studentSchedules.isEmpty()) || hasDetailedSchedule;
+                if (!hasAnySchedule) {
                     Toast.makeText(requireContext(),
                             "No schedule set in your profile yet.",
                             Toast.LENGTH_SHORT).show();
-                } else {
+                } else if (studentSchedules != null && !studentSchedules.isEmpty()) {
                     selectScheduleChips(studentSchedules);
                 }
             }
@@ -178,8 +189,10 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
             binding.rbSortSalary.setChecked(true);
         } else if (initialState.sortBy == SortBy.NEAREST) {
             binding.rbSortNearest.setChecked(true);
-        } else {
+        } else if (initialState.sortBy == SortBy.NEWEST) {
             binding.rbSortNewest.setChecked(true);
+        } else {
+            binding.rbSortBestMatch.setChecked(true);
         }
     }
 
@@ -196,7 +209,7 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
                 }
             }
             binding.switchVerifiedOnly.setChecked(false);
-            binding.rbSortNewest.setChecked(true);
+            binding.rbSortBestMatch.setChecked(true);
         });
 
         binding.btnApplyFilters.setOnClickListener(v -> {
@@ -223,8 +236,10 @@ public class FilterBottomSheet extends BottomSheetDialogFragment {
                 result.sortBy = SortBy.SALARY_DESC;
             } else if (checkedRadioId == R.id.rbSortNearest) {
                 result.sortBy = SortBy.NEAREST;
-            } else {
+            } else if (checkedRadioId == R.id.rbSortNewest) {
                 result.sortBy = SortBy.NEWEST;
+            } else {
+                result.sortBy = SortBy.BEST_MATCH;
             }
 
             if (listener != null) {

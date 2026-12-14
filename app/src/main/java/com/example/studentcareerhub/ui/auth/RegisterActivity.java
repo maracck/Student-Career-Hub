@@ -1,41 +1,52 @@
 package com.example.studentcareerhub.ui.auth;
 
+import android.app.DatePickerDialog;
+import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.View;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
+import com.example.studentcareerhub.data.model.VerificationFileDoc;
 import com.example.studentcareerhub.databinding.ActivityRegisterBinding;
-import com.example.studentcareerhub.util.CloudinaryUploadUtil;
+import com.example.studentcareerhub.util.AccountGateHelper;
+import com.example.studentcareerhub.util.AuditLogger;
+import com.example.studentcareerhub.util.DateUtil;
+import com.example.studentcareerhub.util.DocumentUploadHelper;
+import com.example.studentcareerhub.util.MfaSessionManager;
+import com.example.studentcareerhub.util.NotificationHelper;
 import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class RegisterActivity extends AppCompatActivity {
 
     private ActivityRegisterBinding binding;
-    private FirebaseAuth mAuth;
-    private FirebaseFirestore mFirestore;
+    private FirebaseAuth firebaseAuth;
+    private FirebaseFirestore firestore;
 
     // Tracks the currently selected role ("STUDENT" or "EMPLOYER")
     private String selectedRole = AppConstants.ROLE_STUDENT;
     private Uri selectedPermitUri = null;
+    private Date selectedBirthDate = null;
     private boolean isGoogleFirstTimeUser = false;
 
     private final ActivityResultLauncher<String[]> permitPickerLauncher =
@@ -54,18 +65,45 @@ public class RegisterActivity extends AppCompatActivity {
         binding = ActivityRegisterBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        mAuth = FirebaseAuth.getInstance();
-        mFirestore = FirebaseFirestore.getInstance();
+        firebaseAuth = FirebaseAuth.getInstance();
+        firestore = FirebaseFirestore.getInstance();
 
         setupRoleCards();
         prefillIfGoogleUser();
 
-        binding.btnSelectPermit.setOnClickListener(v ->
-                permitPickerLauncher.launch(new String[]{"application/pdf", "image/*"}));
+        binding.etBirthDate.setOnClickListener(view -> showBirthDatePicker());
+        binding.tilBirthDate.setOnClickListener(view -> showBirthDatePicker());
 
-        binding.btnRegister.setOnClickListener(v -> attemptRegister());
+        binding.btnSelectPermit.setOnClickListener(view ->
+                permitPickerLauncher.launch(new String[]{"image/*", "application/pdf"}));
 
-        binding.tvToLogin.setOnClickListener(v -> finish()); // back to Login
+        binding.btnRegister.setOnClickListener(view -> attemptRegister());
+        binding.tvToLogin.setOnClickListener(view -> finish());
+    }
+
+    private void showBirthDatePicker() {
+        Calendar calendar = Calendar.getInstance();
+        if (selectedBirthDate != null) {
+            calendar.setTime(selectedBirthDate);
+        } else {
+            calendar.add(Calendar.YEAR, -18);
+        }
+
+        DatePickerDialog datePickerDialog = new DatePickerDialog(
+                this,
+                (picker, year, month, dayOfMonth) -> {
+                    Calendar picked = Calendar.getInstance();
+                    picked.set(year, month, dayOfMonth, 0, 0, 0);
+                    picked.set(Calendar.MILLISECOND, 0);
+                    selectedBirthDate = picked.getTime();
+                    binding.etBirthDate.setText(DateUtil.formatDate(selectedBirthDate));
+                    binding.tilBirthDate.setError(null);
+                },
+                calendar.get(Calendar.YEAR),
+                calendar.get(Calendar.MONTH),
+                calendar.get(Calendar.DAY_OF_MONTH));
+        datePickerDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+        datePickerDialog.show();
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -73,22 +111,21 @@ public class RegisterActivity extends AppCompatActivity {
     // ─────────────────────────────────────────────────────────────────────────
 
     private void setupRoleCards() {
-        // Default: Student selected
-        highlightRole("STUDENT");
+        highlightRole(AppConstants.ROLE_STUDENT);
 
-        binding.cardStudent.setOnClickListener(v -> highlightRole("STUDENT"));
-        binding.cardEmployer.setOnClickListener(v -> highlightRole("EMPLOYER"));
+        binding.cardStudent.setOnClickListener(view -> highlightRole(AppConstants.ROLE_STUDENT));
+        binding.cardEmployer.setOnClickListener(view -> highlightRole(AppConstants.ROLE_EMPLOYER));
     }
 
     private void highlightRole(String role) {
         selectedRole = role;
 
-        int primaryColor   = getResources().getColor(R.color.primary);
-        int borderColor    = getResources().getColor(R.color.border);
-        int primaryText    = getResources().getColor(R.color.primary);
-        int secondaryText  = getResources().getColor(R.color.text_secondary);
-        int primaryBg      = getResources().getColor(R.color.primary_light);
-        int surfaceBg      = getResources().getColor(R.color.surface);
+        int primaryColor = getResources().getColor(R.color.primary);
+        int borderColor = getResources().getColor(R.color.border);
+        int primaryText = getResources().getColor(R.color.primary);
+        int secondaryText = getResources().getColor(R.color.text_secondary);
+        int primaryBg = getResources().getColor(R.color.primary_light);
+        int surfaceBg = getResources().getColor(R.color.surface);
 
         if (AppConstants.ROLE_STUDENT.equals(role)) {
             binding.cardStudent.setStrokeColor(primaryColor);
@@ -103,6 +140,7 @@ public class RegisterActivity extends AppCompatActivity {
             binding.tvEmployerLabel.setTextColor(secondaryText);
             binding.ivEmployerIcon.setColorFilter(secondaryText);
 
+            binding.tilBirthDate.setVisibility(View.VISIBLE);
             binding.cardBusinessPermit.setVisibility(View.GONE);
         } else {
             binding.cardEmployer.setStrokeColor(primaryColor);
@@ -117,6 +155,7 @@ public class RegisterActivity extends AppCompatActivity {
             binding.tvStudentLabel.setTextColor(secondaryText);
             binding.ivStudentIcon.setColorFilter(secondaryText);
 
+            binding.tilBirthDate.setVisibility(View.GONE);
             binding.cardBusinessPermit.setVisibility(View.VISIBLE);
         }
     }
@@ -126,7 +165,7 @@ public class RegisterActivity extends AppCompatActivity {
     // ─────────────────────────────────────────────────────────────────────────
 
     private void prefillIfGoogleUser() {
-        com.google.firebase.auth.FirebaseUser currentUser = mAuth.getCurrentUser();
+        FirebaseUser currentUser = firebaseAuth.getCurrentUser();
         if (currentUser != null) {
             isGoogleFirstTimeUser = true;
             if (currentUser.getDisplayName() != null) {
@@ -142,30 +181,45 @@ public class RegisterActivity extends AppCompatActivity {
     }
 
     private void attemptRegister() {
-        String name            = binding.etRegisterName.getText() != null
+        String fullName = binding.etRegisterName.getText() != null
                 ? binding.etRegisterName.getText().toString().trim() : "";
-        String email           = binding.etRegisterEmail.getText() != null
+        String email = binding.etRegisterEmail.getText() != null
                 ? binding.etRegisterEmail.getText().toString().trim() : "";
-        String password        = binding.etRegisterPassword.getText() != null
+        String password = binding.etRegisterPassword.getText() != null
                 ? binding.etRegisterPassword.getText().toString().trim() : "";
         String confirmPassword = binding.etRegisterConfirmPassword.getText() != null
                 ? binding.etRegisterConfirmPassword.getText().toString().trim() : "";
 
-        // Validation
-        if (TextUtils.isEmpty(name)) {
+        binding.tilName.setError(null);
+        binding.tilBirthDate.setError(null);
+
+        if (TextUtils.isEmpty(fullName)) {
             binding.tilName.setError("Full name is required");
             return;
         }
-        binding.tilName.setError(null);
 
         if (TextUtils.isEmpty(email)) {
             Snackbar.make(binding.getRoot(), "Email is required", Snackbar.LENGTH_SHORT).show();
             return;
         }
 
-        if (isGoogleFirstTimeUser && mAuth.getCurrentUser() != null) {
+        if (AppConstants.ROLE_STUDENT.equals(selectedRole)
+                && !AccountGateHelper.isValidStudentBirthDate(selectedBirthDate, new Date())) {
+            binding.tilBirthDate.setError("Birth date is required and must be a valid past date");
+            return;
+        }
+
+        if (!binding.cbConsent.isChecked()) {
+            SnackbarHelper.show(
+                    binding.getRoot(),
+                    "Please accept the Privacy Policy and Terms of Service to continue.");
+            return;
+        }
+
+        if (isGoogleFirstTimeUser && firebaseAuth.getCurrentUser() != null) {
             setLoading(true);
-            saveUserToFirestore(mAuth.getCurrentUser().getUid(), name, email);
+            MfaSessionManager.clearSession(this);
+            saveUserToFirestore(firebaseAuth.getCurrentUser(), fullName, email);
             return;
         }
 
@@ -179,119 +233,164 @@ public class RegisterActivity extends AppCompatActivity {
         }
 
         setLoading(true);
+        MfaSessionManager.clearSession(this);
 
-        mAuth.createUserWithEmailAndPassword(email, password)
+        firebaseAuth.createUserWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
-                    String uid = authResult.getUser().getUid();
-                    saveUserToFirestore(uid, name, email);
+                    FirebaseUser createdUser = authResult.getUser();
+                    if (createdUser == null) {
+                        setLoading(false);
+                        SnackbarHelper.show(binding.getRoot(), "Account creation failed.");
+                        return;
+                    }
+                    createdUser.sendEmailVerification();
+                    saveUserToFirestore(createdUser, fullName, email);
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
-                            "Registration failed: " + e.getMessage(),
+                            "Registration failed: " + exception.getMessage(),
                             Snackbar.LENGTH_LONG).show();
                 });
     }
 
-    private void saveUserToFirestore(String uid, String name, String email) {
-        // /users/{uid} base document
+    private void saveUserToFirestore(
+            @NonNull FirebaseUser createdUser,
+            @NonNull String fullName,
+            @NonNull String email) {
+        String uid = createdUser.getUid();
+        Date now = new Date();
+
         Map<String, Object> userDoc = new HashMap<>();
         userDoc.put("uid", uid);
-        userDoc.put("name", name);
+        userDoc.put("name", fullName);
         userDoc.put("email", email);
         userDoc.put("role", selectedRole);
         userDoc.put("photoUrl", "");
-        userDoc.put("createdAt", new Date());
+        userDoc.put("accountState", AppConstants.ACCOUNT_STATE_ACTIVE);
+        userDoc.put("isVerified", false);
+        userDoc.put("mfaEnabled", false);
+        userDoc.put("deletionRequested", false);
+        userDoc.put("consentAcceptedAt", now);
+        userDoc.put("createdAt", now);
 
-        mFirestore.collection("users").document(uid)
+        firestore.collection(AppConstants.COL_USERS).document(uid)
                 .set(userDoc)
-                .addOnSuccessListener(unused -> saveRoleDocument(uid, name))
-                .addOnFailureListener(e -> {
+                .addOnSuccessListener(unused -> {
+                    AuditLogger.log(
+                            uid,
+                            selectedRole,
+                            AppConstants.AUDIT_SIGN_UP,
+                            "USER",
+                            uid,
+                            "Account registered as " + selectedRole);
+                    saveRoleDocument(createdUser, fullName);
+                })
+                .addOnFailureListener(exception -> {
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
-                            "Failed to save profile: " + e.getMessage(),
+                            "Failed to save profile: " + exception.getMessage(),
                             Snackbar.LENGTH_LONG).show();
                 });
     }
 
-    private void saveRoleDocument(String uid, String name) {
+    private void saveRoleDocument(@NonNull FirebaseUser createdUser, @NonNull String fullName) {
+        String uid = createdUser.getUid();
         Map<String, Object> roleDoc = new HashMap<>();
 
-        if ("STUDENT".equals(selectedRole)) {
+        if (AppConstants.ROLE_STUDENT.equals(selectedRole)) {
+            roleDoc.put("birthDate", selectedBirthDate);
+            roleDoc.put("mobileNumber", "");
+            roleDoc.put("school", "");
             roleDoc.put("course", "");
             roleDoc.put("yearLevel", "");
-            roleDoc.put("skills", new java.util.ArrayList<>());
-            roleDoc.put("scheduleAvailable", new java.util.ArrayList<>());
+            roleDoc.put("skills", new ArrayList<String>());
+            roleDoc.put("scheduleAvailable", new ArrayList<String>());
             roleDoc.put("resumeUrl", "");
-            mFirestore.collection("students").document(uid).set(roleDoc)
-                    .addOnSuccessListener(unused -> onRegistrationSuccess())
-                    .addOnFailureListener(e -> {
+            roleDoc.put("schoolIdRef", "");
+            roleDoc.put("isVerified", false);
+            roleDoc.put("verificationStatus", AppConstants.STUDENT_VERIFICATION_NOT_SUBMITTED);
+
+            firestore.collection(AppConstants.COL_STUDENTS).document(uid).set(roleDoc)
+                    .addOnSuccessListener(unused -> onRegistrationSuccess(createdUser))
+                    .addOnFailureListener(exception -> {
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
-                                "Profile setup failed: " + e.getMessage(),
+                                "Profile setup failed: " + exception.getMessage(),
                                 Snackbar.LENGTH_LONG).show();
                     });
         } else {
-            roleDoc.put("businessName", name);
+            roleDoc.put("businessName", fullName);
+            roleDoc.put("companyName", fullName);
             roleDoc.put("logoUrl", "");
             roleDoc.put("address", "");
+            roleDoc.put("description", "");
             roleDoc.put("isVerified", false);
             roleDoc.put("pendingVerification", false);
+            roleDoc.put("verificationStatus", AppConstants.VERIFICATION_UNVERIFIED);
             roleDoc.put("contactNumber", "");
             roleDoc.put("evidenceUrl", "");
-            mFirestore.collection(AppConstants.COL_EMPLOYERS).document(uid).set(roleDoc)
+            roleDoc.put("verificationDocRefs", new ArrayList<String>());
+
+            firestore.collection(AppConstants.COL_EMPLOYERS).document(uid).set(roleDoc)
                     .addOnSuccessListener(unused -> {
                         if (selectedPermitUri != null) {
-                            uploadBusinessPermit(uid);
+                            uploadBusinessPermit(createdUser);
                         } else {
-                            onRegistrationSuccess();
+                            onRegistrationSuccess(createdUser);
                         }
                     })
-                    .addOnFailureListener(e -> {
+                    .addOnFailureListener(exception -> {
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
-                                "Profile setup failed: " + e.getMessage(),
+                                "Profile setup failed: " + exception.getMessage(),
                                 Snackbar.LENGTH_LONG).show();
                     });
         }
     }
 
-    private final ExecutorService uploadExecutor = Executors.newSingleThreadExecutor();
+    private void uploadBusinessPermit(@NonNull FirebaseUser createdUser) {
+        String uid = createdUser.getUid();
+        DocumentUploadHelper.uploadFile(
+                this,
+                selectedPermitUri,
+                DocumentUploadHelper.Visibility.PRIVATE_VERIFICATION,
+                new DocumentUploadHelper.UploadCallback() {
+                    @Override
+                    public void onSuccess(String fileReference, VerificationFileDoc metadata) {
+                        Map<String, Object> updates = new HashMap<>();
+                        updates.put("pendingVerification", true);
+                        updates.put("verificationStatus", AppConstants.VERIFICATION_PENDING);
+                        updates.put("verificationSubmittedAt", new Date());
+                        updates.put("evidenceUrl", fileReference);
+                        updates.put("verificationDocRefs", Collections.singletonList(fileReference));
 
-    private void uploadBusinessPermit(String uid) {
-        if (!CloudinaryUploadUtil.isConfigured()) {
-            SnackbarHelper.showLong(binding.getRoot(),
-                    "Permit upload skipped (Cloudinary not configured). You can upload it later from your profile.");
-            onRegistrationSuccess();
-            return;
-        }
-        String fileName = getFileNameFromUri(selectedPermitUri);
-        uploadExecutor.execute(() -> {
-            try {
-                String secureUrl = CloudinaryUploadUtil.uploadDocument(
-                        getContentResolver(), selectedPermitUri, fileName);
-                runOnUiThread(() -> {
-                    Map<String, Object> updates = new HashMap<>();
-                    updates.put("pendingVerification", true);
-                    updates.put("evidenceUrl", secureUrl);
+                        firestore.collection(AppConstants.COL_EMPLOYERS).document(uid)
+                                .update(updates)
+                                .addOnSuccessListener(unused -> {
+                                    AuditLogger.log(
+                                            uid,
+                                            AppConstants.ROLE_EMPLOYER,
+                                            AppConstants.AUDIT_VERIFICATION_SUBMITTED,
+                                            "EMPLOYER_VERIFICATION",
+                                            uid,
+                                            "Submitted business verification document at registration");
+                                    onRegistrationSuccess(createdUser);
+                                })
+                                .addOnFailureListener(exception -> {
+                                    SnackbarHelper.showLong(binding.getRoot(),
+                                            "Permit uploaded, but profile update failed. You can submit again under Verification.");
+                                    onRegistrationSuccess(createdUser);
+                                });
+                    }
 
-                    mFirestore.collection(AppConstants.COL_EMPLOYERS).document(uid)
-                            .update(updates)
-                            .addOnSuccessListener(unused -> onRegistrationSuccess())
-                            .addOnFailureListener(e -> {
-                                SnackbarHelper.showLong(binding.getRoot(),
-                                        "Permit uploaded, but profile update failed.");
-                                onRegistrationSuccess();
-                            });
+                    @Override
+                    public void onError(Exception exception) {
+                        SnackbarHelper.showLong(binding.getRoot(),
+                                "Permit upload skipped: " + exception.getMessage());
+                        onRegistrationSuccess(createdUser);
+                    }
                 });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    SnackbarHelper.showLong(binding.getRoot(),
-                            "Permit upload failed. You can upload it later from your profile.");
-                    onRegistrationSuccess();
-                });
-            }
-        });
     }
 
     private String getFileNameFromUri(Uri uri) {
@@ -312,11 +411,12 @@ public class RegisterActivity extends AppCompatActivity {
         return result != null ? result : "Selected file";
     }
 
-    private void onRegistrationSuccess() {
-        com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
+    private void onRegistrationSuccess(@NonNull FirebaseUser createdUser) {
+        NotificationHelper.syncFcmToken();
         setLoading(false);
-        android.content.Intent intent = new android.content.Intent(this, AccountCreatedActivity.class);
+        Intent intent = new Intent(this, AccountCreatedActivity.class);
         intent.putExtra(AccountCreatedActivity.EXTRA_ROLE, selectedRole);
+        intent.putExtra(AccountCreatedActivity.EXTRA_NEEDS_EMAIL_VERIFY, !createdUser.isEmailVerified());
         startActivity(intent);
         finish();
     }
