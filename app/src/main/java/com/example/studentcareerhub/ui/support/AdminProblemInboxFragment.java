@@ -75,6 +75,11 @@ public class AdminProblemInboxFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        if (!(getActivity() instanceof com.example.studentcareerhub.ui.admin.AdminMainActivity)) {
+            binding.tvEmptyState.setVisibility(View.VISIBLE);
+            binding.rvProblems.setVisibility(View.GONE);
+            return;
+        }
         firestoreHelper = FirestoreHelper.getInstance();
 
         problemAdapter = new ProblemListAdapter(true, new ProblemListAdapter.OnProblemInteractionListener() {
@@ -200,6 +205,9 @@ public class AdminProblemInboxFragment extends Fragment {
 
     private void loadInbox() {
         if (!isAdded() || binding == null) return;
+        if (!(getActivity() instanceof com.example.studentcareerhub.ui.admin.AdminMainActivity)) {
+            return;
+        }
         binding.swipeRefresh.setRefreshing(true);
         Task<QuerySnapshot> usersTask = firestoreHelper.usersCol().get();
         Task<QuerySnapshot> problemsTask = firestoreHelper.problemsCol().get();
@@ -222,6 +230,13 @@ public class AdminProblemInboxFragment extends Fragment {
                                 currentAdminName = user.name.trim();
                             }
                         }
+                    }
+
+                    User currentUser = adminUid != null ? usersByUid.get(adminUid) : null;
+                    if (currentUser == null || !AppConstants.ROLE_ADMIN.equals(currentUser.role)) {
+                        allProblems.clear();
+                        applyFilters();
+                        return;
                     }
 
                     allProblems.clear();

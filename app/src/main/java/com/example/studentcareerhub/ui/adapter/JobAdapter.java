@@ -27,6 +27,7 @@ import com.google.android.material.chip.ChipGroup;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,8 +50,24 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
         this.listener = listener;
     }
 
+    @NonNull
+    public static List<Job> filterVisibleJobsForStudents(
+            @Nullable List<Job> rawJobs,
+            @NonNull Date referenceTime) {
+        List<Job> visible = new ArrayList<>();
+        if (rawJobs == null) {
+            return visible;
+        }
+        for (Job job : rawJobs) {
+            if (MatchingUtil.isJobOpenForStudents(job, referenceTime)) {
+                visible.add(job);
+            }
+        }
+        return visible;
+    }
+
     public void setJobs(List<Job> jobs) {
-        this.jobs = jobs != null ? jobs : new ArrayList<>();
+        this.jobs = filterVisibleJobsForStudents(jobs, new Date());
         notifyDataSetChanged();
     }
 
