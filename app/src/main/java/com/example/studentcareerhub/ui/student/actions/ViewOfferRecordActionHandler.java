@@ -26,10 +26,7 @@ public class ViewOfferRecordActionHandler implements ApplicationActionHandler {
 
     @Override
     public boolean isAvailable(@Nullable Application application, @NonNull String role) {
-        if (application == null) {
-            return false;
-        }
-        if (!AppConstants.ROLE_STUDENT.equals(role) && !AppConstants.ROLE_EMPLOYER.equals(role)) {
+        if (!AppConstants.ROLE_STUDENT.equals(role) || application == null) {
             return false;
         }
         return OfferHiringPolicy.hasOfferConfirmationRecord(application);

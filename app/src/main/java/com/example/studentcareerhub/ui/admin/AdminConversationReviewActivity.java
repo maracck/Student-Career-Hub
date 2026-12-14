@@ -18,6 +18,7 @@ import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.ActivityAdminConversationReviewBinding;
 import com.example.studentcareerhub.ui.adapter.MessageAdapter;
+import com.example.studentcareerhub.util.AuthHelper;
 import com.example.studentcareerhub.util.SnackbarHelper;
 import com.example.studentcareerhub.util.ToolbarHelper;
 import com.google.android.gms.tasks.Task;
@@ -84,7 +85,43 @@ public class AdminConversationReviewActivity extends AppCompatActivity {
 
         binding.btnSuspendParticipant.setOnClickListener(v -> chooseParticipantToSuspend());
 
-        loadConversationAndMessages();
+        verifyAdminAndReportThenLoad();
+    }
+
+    private void verifyAdminAndReportThenLoad() {
+        String currentUid = AuthHelper.getCurrentUid();
+        if (TextUtils.isEmpty(currentUid)) {
+            finish();
+            return;
+        }
+        binding.progressBar.setVisibility(View.VISIBLE);
+        Task<DocumentSnapshot> userTask = firestoreHelper.userDoc(currentUid).get();
+        Task<DocumentSnapshot> reportTask = firestoreHelper.reportsCol().document(reportId).get();
+        Tasks.whenAllComplete(userTask, reportTask)
+                .addOnSuccessListener(tasks -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    DocumentSnapshot userDoc = userTask.isSuccessful() ? userTask.getResult() : null;
+                    DocumentSnapshot reportDoc = reportTask.isSuccessful() ? reportTask.getResult() : null;
+                    String role = userDoc != null && userDoc.exists() ? userDoc.getString("role") : null;
+                    boolean isReportLinked = reportDoc != null && reportDoc.exists()
+                            && (conversationId.equals(reportDoc.getString("attachmentId"))
+                            || conversationId.equals(reportDoc.getString("targetId")));
+                    if (!AppConstants.ROLE_ADMIN.equals(role) || !isReportLinked) {
+                        binding.progressBar.setVisibility(View.GONE);
+                        SnackbarHelper.showLong(
+                                binding.getRoot(),
+                                "Policy: only admins investigating a linked report can view this conversation.");
+                        finish();
+                        return;
+                    }
+                    loadConversationAndMessages();
+                })
+                .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    binding.progressBar.setVisibility(View.GONE);
+                    SnackbarHelper.showLong(binding.getRoot(), "Failed to verify report access.");
+                    finish();
+                });
     }
 
     private void loadConversationAndMessages() {

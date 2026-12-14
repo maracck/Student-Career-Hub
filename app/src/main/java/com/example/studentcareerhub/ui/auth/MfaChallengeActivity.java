@@ -55,6 +55,7 @@ public class MfaChallengeActivity extends AppCompatActivity {
         if (!TextUtils.isEmpty(role)) {
             intent.putExtra(EXTRA_ROLE, role);
         }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         context.startActivity(intent);
     }
 
@@ -89,7 +90,33 @@ public class MfaChallengeActivity extends AppCompatActivity {
             finish();
         });
 
-        loadPrivateMfaRecord();
+        resolveRoleAndLoadPrivateMfa();
+    }
+
+    private void resolveRoleAndLoadPrivateMfa() {
+        if (!TextUtils.isEmpty(role)) {
+            loadPrivateMfaRecord();
+            return;
+        }
+        setLoading(true);
+        firestoreHelper.userDoc(firebaseUser.getUid()).get()
+                .addOnSuccessListener(userDoc -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!userDoc.exists()) {
+                        AuthHelper.signOut(this);
+                        finish();
+                        return;
+                    }
+                    role = userDoc.getString("role");
+                    loadPrivateMfaRecord();
+                })
+                .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    setLoading(false);
+                    SnackbarHelper.showLong(
+                            binding.getRoot(),
+                            "Failed to verify account role: " + exception.getMessage());
+                });
     }
 
     @SuppressWarnings("unchecked")

@@ -63,7 +63,7 @@ public final class AccountGateHelper {
         if (AppConstants.ACCOUNT_STATE_SUSPENDED.equalsIgnoreCase(accountState)) {
             return GateDestination.SUSPENDED;
         }
-        if (!emailVerified && !allowUnverifiedBrowse) {
+        if (!emailVerified && (!allowUnverifiedBrowse || AppConstants.ROLE_ADMIN.equals(role))) {
             return GateDestination.EMAIL_VERIFICATION;
         }
         if (mfaEnabled && !mfaSessionVerified) {

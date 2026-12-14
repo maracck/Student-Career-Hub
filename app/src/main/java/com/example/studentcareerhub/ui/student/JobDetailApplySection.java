@@ -2,6 +2,7 @@ package com.example.studentcareerhub.ui.student;
 
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -42,6 +43,8 @@ public class JobDetailApplySection {
 
     @Nullable private Job currentJob;
     @Nullable private Student currentStudent;
+    @Nullable private String currentUserRole;
+    private boolean roleResolved = false;
     private boolean hasCompletedInitialResume = false;
 
     public JobDetailApplySection(
@@ -51,6 +54,12 @@ public class JobDetailApplySection {
         this.activity = activity;
         this.binding = binding;
         this.rootView = rootView;
+
+        if (AuthHelper.isLoggedIn()) {
+            loadCurrentUserRole();
+        } else {
+            roleResolved = true;
+        }
 
         activity.getLifecycle().addObserver(new DefaultLifecycleObserver() {
             @Override
@@ -62,6 +71,46 @@ public class JobDetailApplySection {
                 refreshStudentAndApplicationState();
             }
         });
+    }
+
+    public static boolean shouldShowApplySection(
+            @Nullable String viewerRole,
+            @Nullable String viewerUid,
+            @Nullable Job job) {
+        if (viewerUid != null && job != null && !viewerUid.trim().isEmpty()
+                && viewerUid.equals(job.employerId)) {
+            return false;
+        }
+        return !AppConstants.ROLE_EMPLOYER.equals(viewerRole)
+                && !AppConstants.ROLE_ADMIN.equals(viewerRole);
+    }
+
+    public static boolean isHiddenJobStateForStudents(@Nullable String jobState) {
+        return AppConstants.JOB_STATE_DRAFT.equals(jobState)
+                || AppConstants.JOB_STATE_PENDING_REVIEW.equals(jobState)
+                || AppConstants.JOB_STATE_PAUSED.equals(jobState)
+                || AppConstants.JOB_STATE_REJECTED.equals(jobState)
+                || AppConstants.JOB_STATE_REMOVED_BY_ADMIN.equals(jobState);
+    }
+
+    private void loadCurrentUserRole() {
+        String uid = AuthHelper.getCurrentUid();
+        if (TextUtils.isEmpty(uid)) {
+            roleResolved = true;
+            return;
+        }
+        FirestoreHelper.getInstance().userDoc(uid).get()
+                .addOnSuccessListener(doc -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    currentUserRole = doc.exists() ? doc.getString("role") : null;
+                    roleResolved = true;
+                    evaluateApplyGateAndExistingApplication();
+                })
+                .addOnFailureListener(e -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    roleResolved = true;
+                    evaluateApplyGateAndExistingApplication();
+                });
     }
 
     public void setCurrentJob(@Nullable Job job) {
@@ -80,6 +129,9 @@ public class JobDetailApplySection {
 
         binding.btnApply.setOnClickListener(v -> {
             if (currentJob == null) return;
+            if (!shouldShowApplySection(currentUserRole, AuthHelper.getCurrentUid(), currentJob)) {
+                return;
+            }
 
             if (!AuthHelper.isLoggedIn()) {
                 SnackbarHelper.show(rootView, "Please sign in to apply.");
@@ -159,7 +211,21 @@ public class JobDetailApplySection {
     private void evaluateApplyGateAndExistingApplication() {
         if (activity.isFinishing() || activity.isDestroyed()) return;
 
+        if (!shouldShowApplySection(currentUserRole, AuthHelper.getCurrentUid(), currentJob)) {
+            binding.getRoot().setVisibility(View.GONE);
+            return;
+        }
+
+        if (AppConstants.ROLE_STUDENT.equals(currentUserRole)
+                && currentJob != null
+                && isHiddenJobStateForStudents(currentJob.jobState)) {
+            Toast.makeText(activity, "This job posting is not currently available.", Toast.LENGTH_SHORT).show();
+            activity.finish();
+            return;
+        }
+
         if (!AuthHelper.isLoggedIn()) {
+            binding.getRoot().setVisibility(View.VISIBLE);
             binding.cardVerificationGate.setVisibility(View.GONE);
             binding.tvApplyStateHint.setVisibility(View.GONE);
             binding.btnApply.setVisibility(View.VISIBLE);
@@ -167,6 +233,13 @@ public class JobDetailApplySection {
             binding.btnApply.setText(R.string.apply);
             return;
         }
+
+        if (!roleResolved && currentStudent == null) {
+            binding.getRoot().setVisibility(View.GONE);
+            return;
+        }
+
+        binding.getRoot().setVisibility(View.VISIBLE);
 
         if (currentStudent == null) {
             // Wait for frozen JobDetailActivity.loadStudentProfile() callback before gating
