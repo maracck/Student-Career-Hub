@@ -17,11 +17,13 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
 /**
- * Host activity for the Admin portal (Dashboard, Verifications, Account).
+ * Host activity for the Admin portal (Dashboard, Verifications, Jobs, Reports, Problems,
+ * Audit Log, Feedback, Account, and Stage 0 Seed & Verification Tools).
  */
 public class AdminMainActivity extends AppCompatActivity {
 
     private ActivityAdminMainBinding binding;
+    private NavController navController;
     private String pendingVerificationFilter = AppConstants.VERIFICATION_PENDING;
 
     @Override
@@ -33,9 +35,25 @@ public class AdminMainActivity extends AppCompatActivity {
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.nav_host_fragment_admin);
         if (navHostFragment != null) {
-            NavController navController = navHostFragment.getNavController();
+            navController = navHostFragment.getNavController();
             NavigationUI.setupWithNavController(binding.bottomNavAdmin, navController);
         }
+
+        binding.toolbar.inflateMenu(R.menu.admin_toolbar_menu);
+        binding.toolbar.setOnMenuItemClickListener(item -> {
+            int itemId = item.getItemId();
+            if (itemId == R.id.action_stage0_tools) {
+                Stage0ToolsActivity.start(this);
+                return true;
+            }
+            if (navController != null && (itemId == R.id.nav_admin_audit
+                    || itemId == R.id.nav_admin_feedback
+                    || itemId == R.id.nav_admin_account)) {
+                navController.navigate(itemId);
+                return true;
+            }
+            return false;
+        });
 
         verifyAdminRole();
     }

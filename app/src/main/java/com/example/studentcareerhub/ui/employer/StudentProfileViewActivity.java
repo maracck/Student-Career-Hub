@@ -32,11 +32,13 @@ import com.google.android.material.chip.ChipGroup;
  */
 public class StudentProfileViewActivity extends AppCompatActivity {
 
+    public static final String EXTRA_APPLICATION_ID = "extra_application_id";
     public static final String EXTRA_STUDENT_ID = "extra_student_id";
     public static final String EXTRA_JOB_ID = "extra_job_id";
     public static final String EXTRA_JOB_TITLE = "extra_job_title";
     public static final String EXTRA_EMPLOYER_NAME = "extra_employer_name";
 
+    private String applicationId;
     private String studentId;
     private String studentName = "Student";
     private String jobId;
@@ -48,6 +50,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_profile_view);
 
+        applicationId = getIntent().getStringExtra(EXTRA_APPLICATION_ID);
         studentId = getIntent().getStringExtra(EXTRA_STUDENT_ID);
         jobId = getIntent().getStringExtra(EXTRA_JOB_ID);
         jobTitle = getIntent().getStringExtra(EXTRA_JOB_TITLE);
@@ -57,6 +60,11 @@ public class StudentProfileViewActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
             finish();
             return;
+        }
+
+        if (!TextUtils.isEmpty(applicationId)) {
+            com.example.studentcareerhub.service.ApplicationService.getInstance()
+                    .markUnderReviewIfPending(applicationId);
         }
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
@@ -135,13 +143,9 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                         if (btnOpenResume != null) {
                             btnOpenResume.setVisibility(hasResume ? View.VISIBLE : View.GONE);
                             if (hasResume) {
-                                btnOpenResume.setOnClickListener(v -> {
-                                    try {
-                                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(student.resumeUrl)));
-                                    } catch (Exception e) {
-                                        SnackbarHelper.show(this, "No app found to open resume.");
-                                    }
-                                });
+                                btnOpenResume.setOnClickListener(v ->
+                                        com.example.studentcareerhub.ui.common.DocumentViewerActivity.open(
+                                                this, student.resumeUrl, "Applicant Resume"));
                             }
                         }
                     }

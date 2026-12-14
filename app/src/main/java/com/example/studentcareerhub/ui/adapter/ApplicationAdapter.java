@@ -112,7 +112,10 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
             });
 
             itemView.setOnClickListener(v -> {
-                if (app.jobId != null && !app.jobId.trim().isEmpty()) {
+                if (app.applicationId != null && !app.applicationId.trim().isEmpty()) {
+                    com.example.studentcareerhub.ui.student.ApplicationDetailActivity.start(
+                            itemView.getContext(), app.applicationId);
+                } else if (app.jobId != null && !app.jobId.trim().isEmpty()) {
                     android.content.Intent intent = new android.content.Intent(
                             itemView.getContext(),
                             com.example.studentcareerhub.ui.student.JobDetailActivity.class);

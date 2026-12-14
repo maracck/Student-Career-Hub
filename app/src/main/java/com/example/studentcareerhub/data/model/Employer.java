@@ -4,11 +4,13 @@ import com.example.studentcareerhub.data.AppConstants;
 import com.google.firebase.firestore.DocumentId;
 
 import java.util.Date;
+import java.util.List;
 
 public class Employer {
     @DocumentId
     public String uid;
     public String businessName;
+    public String companyName;
     public String logoUrl;
     public String photoBase64;
     public String contactPersonName;
@@ -19,11 +21,13 @@ public class Employer {
     public String addressCity;
     public String addressProvince;
     public String fullAddress;
+    public String description;
     public double latitude;
     public double longitude;
     public boolean isVerified;
     public boolean pendingVerification;
     public String verificationStatus;
+    public String verificationNote;
     public String rejectionReason;
     public String reviewedBy;
     public Date verificationSubmittedAt;
@@ -31,8 +35,19 @@ public class Employer {
     public Date reviewedAt;
     public String contactNumber;
     public String evidenceUrl;
+    public List<String> verificationDocRefs;
 
     public Employer() {}
+
+    /**
+     * Returns {@code companyName} if set, otherwise falls back to {@code businessName}.
+     */
+    public String getEffectiveCompanyName() {
+        if (companyName != null && !companyName.trim().isEmpty()) {
+            return companyName.trim();
+        }
+        return businessName != null ? businessName.trim() : "";
+    }
 
     /**
      * Resolves the normalized verification status while staying compatible with legacy documents

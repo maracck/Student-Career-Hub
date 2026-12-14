@@ -23,8 +23,10 @@ import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentEmployerProfileBinding;
 import com.example.studentcareerhub.ui.auth.LoginActivity;
+import com.example.studentcareerhub.ui.auth.MyDataActivity;
+import com.example.studentcareerhub.ui.auth.VerificationSubmissionActivity;
+import com.example.studentcareerhub.ui.support.HelpActivity;
 import com.example.studentcareerhub.util.AvatarLoader;
-import com.example.studentcareerhub.util.CloudinaryUploadUtil;
 import com.example.studentcareerhub.util.ImageEncodingUtil;
 import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -51,13 +53,6 @@ public class EmployerProfileFragment extends Fragment {
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
                     uploadLogo(uri);
-                }
-            });
-
-    private final ActivityResultLauncher<String[]> permitPickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
-                if (uri != null) {
-                    uploadPermit(uri);
                 }
             });
 
@@ -129,13 +124,12 @@ public class EmployerProfileFragment extends Fragment {
                         .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                         .build()));
 
-        binding.btnUploadPermit.setOnClickListener(v ->
-                permitPickerLauncher.launch(new String[]{
-                        "application/pdf",
-                        "application/msword",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        "image/*"
-                }));
+        binding.btnRowVerification.setOnClickListener(v ->
+                VerificationSubmissionActivity.start(requireContext()));
+        binding.btnRowMyData.setOnClickListener(v ->
+                MyDataActivity.start(requireContext()));
+        binding.btnRowHelp.setOnClickListener(v ->
+                HelpActivity.start(requireContext()));
 
         binding.btnEditPersonal.setOnClickListener(v -> {
             personalEditing = !personalEditing;
@@ -257,21 +251,18 @@ public class EmployerProfileFragment extends Fragment {
                     ContextCompat.getColor(requireContext(), R.color.verified)));
             binding.tvVerificationSubtitle.setText("Your business is verified and trusted by students.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
-            binding.btnUploadPermit.setVisibility(View.GONE);
         } else if (pendingVerification) {
             binding.chipVerificationBadge.setText("Pending");
             binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
                     ContextCompat.getColor(requireContext(), R.color.primary)));
-            binding.tvVerificationSubtitle.setText("Your business permit is under review.");
+            binding.tvVerificationSubtitle.setText("Your business documents are under review.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
-            binding.btnUploadPermit.setVisibility(View.GONE);
         } else {
             binding.chipVerificationBadge.setText("Unverified");
             binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
                     ContextCompat.getColor(requireContext(), R.color.text_secondary)));
-            binding.tvVerificationSubtitle.setText("Upload your business permit to get a Verified badge.");
+            binding.tvVerificationSubtitle.setText("Open Verification below to submit your business documents.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
-            binding.btnUploadPermit.setVisibility(View.VISIBLE);
         }
     }
 
@@ -309,64 +300,6 @@ public class EmployerProfileFragment extends Fragment {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
                     SnackbarHelper.show(binding.getRoot(), "Could not process selected image.");
-                });
-            }
-        });
-    }
-
-    private void uploadPermit(Uri documentUri) {
-        if (currentUid == null || !isAdded() || binding == null) return;
-        android.content.ContentResolver resolver = requireContext().getContentResolver();
-        String fileName = "permit_" + System.currentTimeMillis();
-        try (android.database.Cursor cursor = resolver.query(documentUri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) fileName = cursor.getString(idx);
-            }
-        }
-        if (!CloudinaryUploadUtil.isAcceptedDocument(resolver, documentUri, fileName, true)) {
-            SnackbarHelper.showLong(binding.getRoot(), "Accepted formats: PDF, DOC, DOCX, JPG, PNG (max 5 MB).");
-            return;
-        }
-        if (!CloudinaryUploadUtil.isConfigured()) {
-            SnackbarHelper.showLong(binding.getRoot(), "Document upload is not configured yet.");
-            return;
-        }
-
-        final String finalFileName = fileName;
-        setLoading(true);
-
-        uploadExecutor.execute(() -> {
-            try {
-                String secureUrl = CloudinaryUploadUtil.uploadDocument(resolver, documentUri, finalFileName);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded() || binding == null) return;
-                    Map<String, Object> updates = new HashMap<>();
-                    updates.put("evidenceUrl", secureUrl);
-                    updates.put("pendingVerification", true);
-
-                    firestoreHelper.employerDoc(currentUid)
-                            .set(updates, SetOptions.merge())
-                            .addOnSuccessListener(unused -> {
-                                if (!isAdded() || binding == null) return;
-                                setLoading(false);
-                                updateVerificationUi(false, true);
-                                SnackbarHelper.show(binding.getRoot(), getString(R.string.permit_uploaded));
-                            })
-                            .addOnFailureListener(e -> {
-                                if (!isAdded() || binding == null) return;
-                                setLoading(false);
-                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
-                            });
-                });
-            } catch (Exception e) {
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (!isAdded() || binding == null) return;
-                    setLoading(false);
-                    String msg = e.getMessage() != null ? e.getMessage() : getString(R.string.error_generic);
-                    SnackbarHelper.showLong(binding.getRoot(), msg);
                 });
             }
         });
@@ -453,7 +386,6 @@ public class EmployerProfileFragment extends Fragment {
         binding.progressBar.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.btnSaveProfile.setEnabled(!loading);
         binding.btnChangeLogo.setEnabled(!loading);
-        binding.btnUploadPermit.setEnabled(!loading);
     }
 
     @Override

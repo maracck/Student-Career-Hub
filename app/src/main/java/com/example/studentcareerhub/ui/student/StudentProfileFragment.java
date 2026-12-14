@@ -1,10 +1,8 @@
 package com.example.studentcareerhub.ui.student;
 
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.OpenableColumns;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,8 +24,10 @@ import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentStudentProfileBinding;
 import com.example.studentcareerhub.ui.auth.LoginActivity;
+import com.example.studentcareerhub.ui.auth.MyDataActivity;
+import com.example.studentcareerhub.ui.auth.VerificationSubmissionActivity;
+import com.example.studentcareerhub.ui.support.HelpActivity;
 import com.example.studentcareerhub.util.AvatarLoader;
-import com.example.studentcareerhub.util.CloudinaryUploadUtil;
 import com.example.studentcareerhub.util.ImageEncodingUtil;
 import com.example.studentcareerhub.util.ProfileCompletionUtil;
 import com.example.studentcareerhub.util.SnackbarHelper;
@@ -45,6 +45,11 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * Frozen Stage 0 host fragment for the student profile.
+ * Delegates schedule UI to {@link StudentProfileScheduleSection} (Track C) and
+ * resume UI to {@link StudentProfileResumeSection} (Track B).
+ */
 public class StudentProfileFragment extends Fragment {
 
     private static final String[] YEAR_LEVELS = {
@@ -60,17 +65,14 @@ public class StudentProfileFragment extends Fragment {
     private String uid;
 
     private final List<String> skillsList = new ArrayList<>();
-    private String currentResumeUrl = "";
     private Student currentStudent = new Student();
     private boolean isPopulating = false;
     private boolean academicEditing = false;
     private boolean skillsEditing = false;
-    private boolean scheduleEditing = false;
 
     private final ExecutorService uploadExecutor = Executors.newSingleThreadExecutor();
-
-    private final ActivityResultLauncher<String[]> resumePickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::handleResumeSelected);
+    private final StudentProfileResumeSection resumeSection = new StudentProfileResumeSection(this);
+    private StudentProfileScheduleSection scheduleSection;
 
     private final ActivityResultLauncher<PickVisualMediaRequest> photoPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::handlePhotoSelected);
@@ -94,11 +96,49 @@ public class StudentProfileFragment extends Fragment {
             return;
         }
 
+        scheduleSection = new StudentProfileScheduleSection(
+                requireContext(),
+                binding.sectionSchedule,
+                new StudentProfileScheduleSection.HostCallbacks() {
+                    @Override
+                    public void onScheduleChanged() {
+                        markDirty();
+                    }
+
+                    @Override
+                    public boolean isPopulating() {
+                        return isPopulating;
+                    }
+                });
+
+        resumeSection.bindView(
+                binding.sectionResume,
+                firestoreHelper,
+                uploadExecutor,
+                uid,
+                new StudentProfileResumeSection.HostCallbacks() {
+                    @Override
+                    public void setLoading(boolean loading) {
+                        StudentProfileFragment.this.setLoading(loading);
+                    }
+
+                    @Override
+                    public void onResumeUpdated(@NonNull Student student) {
+                        updateIncompleteBanner(student);
+                    }
+
+                    @Nullable
+                    @Override
+                    public View getRootView() {
+                        return binding != null ? binding.getRoot() : null;
+                    }
+                });
+
         setupSchoolDropdown();
         setupCourseDropdown();
         setupYearLevelDropdown();
         setupSkillDropdown();
-        setupScheduleChips();
+        scheduleSection.setup();
         setupListeners();
         applySectionEditStates();
         loadProfileData();
@@ -175,49 +215,6 @@ public class StudentProfileFragment extends Fragment {
         binding.actvYearLevel.setAdapter(adapter);
     }
 
-    private void setupScheduleChips() {
-        binding.cgAvailability.removeAllViews();
-        for (String tag : AppConstants.SCHEDULE_TAGS) {
-            Chip chip = new Chip(requireContext());
-            chip.setText(tag);
-            chip.setCheckable(true);
-            chip.setCheckedIconVisible(true);
-            chip.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isPopulating) return;
-                if (isChecked) {
-                    handleScheduleOverlap(tag);
-                }
-                markDirty();
-            });
-            binding.cgAvailability.addView(chip);
-        }
-    }
-
-    private void handleScheduleOverlap(String selectedTag) {
-        boolean isWeekdayFlex = "Weekdays (Flexible)".equals(selectedTag);
-        boolean isWeekendFlex = "Weekends (Flexible)".equals(selectedTag);
-        boolean isSpecificWeekday = selectedTag.startsWith("MWF ") || selectedTag.startsWith("TTh ");
-        boolean isSpecificWeekend = "Saturday".equals(selectedTag) || "Sunday".equals(selectedTag);
-
-        for (int i = 0; i < binding.cgAvailability.getChildCount(); i++) {
-            View child = binding.cgAvailability.getChildAt(i);
-            if (!(child instanceof Chip)) continue;
-            Chip other = (Chip) child;
-            String otherTag = other.getText().toString();
-            if (otherTag.equals(selectedTag) || !other.isChecked()) continue;
-
-            if (isWeekdayFlex && (otherTag.startsWith("MWF ") || otherTag.startsWith("TTh "))) {
-                other.setChecked(false);
-            } else if (isSpecificWeekday && "Weekdays (Flexible)".equals(otherTag)) {
-                other.setChecked(false);
-            } else if (isWeekendFlex && ("Saturday".equals(otherTag) || "Sunday".equals(otherTag))) {
-                other.setChecked(false);
-            } else if (isSpecificWeekend && "Weekends (Flexible)".equals(otherTag)) {
-                other.setChecked(false);
-            }
-        }
-    }
-
     private void setupListeners() {
         binding.btnChangePhoto.setOnClickListener(v -> launchPhotoPicker());
         binding.ivProfilePicture.setOnClickListener(v -> launchPhotoPicker());
@@ -228,10 +225,6 @@ public class StudentProfileFragment extends Fragment {
         });
         binding.btnEditSkills.setOnClickListener(v -> {
             skillsEditing = !skillsEditing;
-            applySectionEditStates();
-        });
-        binding.btnEditSchedule.setOnClickListener(v -> {
-            scheduleEditing = !scheduleEditing;
             applySectionEditStates();
         });
 
@@ -262,13 +255,9 @@ public class StudentProfileFragment extends Fragment {
             return false;
         });
 
-        binding.btnUploadResume.setOnClickListener(v ->
-                resumePickerLauncher.launch(new String[]{
-                        "application/pdf",
-                        "application/msword",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                }));
-        binding.btnRemoveResume.setOnClickListener(v -> removeResume());
+        binding.btnRowVerification.setOnClickListener(v -> VerificationSubmissionActivity.start(requireContext()));
+        binding.btnRowMyData.setOnClickListener(v -> MyDataActivity.start(requireContext()));
+        binding.btnRowHelp.setOnClickListener(v -> HelpActivity.start(requireContext()));
 
         binding.btnSaveProfile.setOnClickListener(v -> saveProfile());
         binding.btnSignOut.setOnClickListener(v -> showLogoutConfirmation());
@@ -299,10 +288,9 @@ public class StudentProfileFragment extends Fragment {
         }
         binding.btnEditSkills.setText(skillsEditing ? "Done" : "Edit");
 
-        for (int i = 0; i < binding.cgAvailability.getChildCount(); i++) {
-            binding.cgAvailability.getChildAt(i).setEnabled(scheduleEditing);
+        if (scheduleSection != null) {
+            scheduleSection.applyEditState();
         }
-        binding.btnEditSchedule.setText(scheduleEditing ? "Done" : "Edit");
     }
 
     private void markDirty() {
@@ -381,19 +369,11 @@ public class StudentProfileFragment extends Fragment {
             }
         }
 
-        List<String> available = student.scheduleAvailable != null
-                ? student.scheduleAvailable
-                : Collections.emptyList();
-        for (int i = 0; i < binding.cgAvailability.getChildCount(); i++) {
-            View child = binding.cgAvailability.getChildAt(i);
-            if (child instanceof Chip) {
-                Chip chip = (Chip) child;
-                chip.setChecked(available.contains(chip.getText().toString()));
-            }
+        if (scheduleSection != null) {
+            scheduleSection.populate(student);
         }
+        resumeSection.populate(student);
 
-        currentResumeUrl = student.resumeUrl != null ? student.resumeUrl : "";
-        updateResumeStatusView();
         updateIncompleteBanner(student);
         applySectionEditStates();
         binding.layoutSaveBar.setVisibility(View.GONE);
@@ -435,20 +415,6 @@ public class StudentProfileFragment extends Fragment {
         if (!isPopulating) markDirty();
     }
 
-    private List<String> getSelectedSchedules() {
-        List<String> selected = new ArrayList<>();
-        for (int i = 0; i < binding.cgAvailability.getChildCount(); i++) {
-            View child = binding.cgAvailability.getChildAt(i);
-            if (child instanceof Chip) {
-                Chip chip = (Chip) child;
-                if (chip.isChecked()) {
-                    selected.add(chip.getText().toString());
-                }
-            }
-        }
-        return selected;
-    }
-
     private void saveProfile() {
         String school = binding.etSchool.getText() != null
                 ? binding.etSchool.getText().toString().trim()
@@ -463,7 +429,10 @@ public class StudentProfileFragment extends Fragment {
                 ? binding.actvYearLevel.getText().toString().trim()
                 : "";
         List<String> skills = new ArrayList<>(skillsList);
-        List<String> schedules = getSelectedSchedules();
+        List<String> schedules = scheduleSection != null
+                ? scheduleSection.getSelectedSchedules()
+                : Collections.emptyList();
+        String resumeUrl = resumeSection.getCurrentResumeUrl();
 
         setLoading(true);
 
@@ -474,7 +443,7 @@ public class StudentProfileFragment extends Fragment {
         updates.put("yearLevel", yearLevel);
         updates.put("skills", skills);
         updates.put("scheduleAvailable", schedules);
-        updates.put("resumeUrl", currentResumeUrl);
+        updates.put("resumeUrl", resumeUrl);
 
         firestoreHelper.studentDoc(uid).set(updates, SetOptions.merge())
                 .addOnSuccessListener(unused -> {
@@ -485,10 +454,12 @@ public class StudentProfileFragment extends Fragment {
                     currentStudent.yearLevel = yearLevel;
                     currentStudent.skills = skills;
                     currentStudent.scheduleAvailable = schedules;
-                    currentStudent.resumeUrl = currentResumeUrl;
+                    currentStudent.resumeUrl = resumeUrl;
                     academicEditing = false;
                     skillsEditing = false;
-                    scheduleEditing = false;
+                    if (scheduleSection != null) {
+                        scheduleSection.setEditing(false);
+                    }
                     applySectionEditStates();
                     binding.layoutSaveBar.setVisibility(View.GONE);
                     updateIncompleteBanner(currentStudent);
@@ -505,80 +476,6 @@ public class StudentProfileFragment extends Fragment {
         photoPickerLauncher.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                 .build());
-    }
-
-    private void handleResumeSelected(@Nullable Uri uri) {
-        if (uri == null || binding == null || !isAdded()) return;
-
-        String filename = getFileNameFromUri(uri);
-        android.content.ContentResolver resolver = requireContext().getContentResolver();
-        if (!CloudinaryUploadUtil.isAcceptedDocument(resolver, uri, filename, false)) {
-            SnackbarHelper.showLong(binding.getRoot(), "Please choose a PDF, DOC, or DOCX file (max 5 MB).");
-            return;
-        }
-        if (!CloudinaryUploadUtil.isConfigured()) {
-            SnackbarHelper.showLong(binding.getRoot(), "Document upload is not configured yet.");
-            return;
-        }
-
-        setLoading(true);
-        binding.btnUploadResume.setEnabled(false);
-
-        uploadExecutor.execute(() -> {
-            try {
-                String downloadUrl = CloudinaryUploadUtil.uploadDocument(resolver, uri, filename);
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (binding == null || !isAdded()) return;
-                    currentResumeUrl = downloadUrl;
-                    currentStudent.resumeUrl = currentResumeUrl;
-                    firestoreHelper.studentDoc(uid)
-                            .set(Collections.singletonMap("resumeUrl", currentResumeUrl), SetOptions.merge())
-                            .addOnSuccessListener(unused -> {
-                                if (binding == null || !isAdded()) return;
-                                setLoading(false);
-                                binding.btnUploadResume.setEnabled(true);
-                                updateResumeStatusView();
-                                updateIncompleteBanner(currentStudent);
-                                SnackbarHelper.show(binding.getRoot(), getString(R.string.resume_uploaded));
-                            })
-                            .addOnFailureListener(e -> {
-                                if (binding == null || !isAdded()) return;
-                                setLoading(false);
-                                binding.btnUploadResume.setEnabled(true);
-                                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
-                            });
-                });
-            } catch (Exception e) {
-                if (!isAdded()) return;
-                requireActivity().runOnUiThread(() -> {
-                    if (binding == null || !isAdded()) return;
-                    setLoading(false);
-                    binding.btnUploadResume.setEnabled(true);
-                    String msg = e.getMessage() != null ? e.getMessage() : getString(R.string.error_generic);
-                    SnackbarHelper.showLong(binding.getRoot(), msg);
-                });
-            }
-        });
-    }
-
-    private String getFileNameFromUri(Uri uri) {
-        String result = null;
-        if ("content".equals(uri.getScheme())) {
-            try (Cursor cursor = requireContext().getContentResolver()
-                    .query(uri, null, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (index >= 0) {
-                        result = cursor.getString(index);
-                    }
-                }
-            }
-        }
-        if (result == null || result.trim().isEmpty()) {
-            result = "resume_" + System.currentTimeMillis();
-        }
-        return result;
     }
 
     private void handlePhotoSelected(@Nullable Uri uri) {
@@ -615,56 +512,6 @@ public class StudentProfileFragment extends Fragment {
                 });
             }
         });
-    }
-
-    private void removeResume() {
-        if (binding == null || !isAdded()) return;
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Remove Resume")
-                .setMessage("Remove your uploaded resume from your profile?")
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton("Remove", (d, w) -> {
-                    setLoading(true);
-                    firestoreHelper.studentDoc(uid)
-                            .set(Collections.singletonMap("resumeUrl", ""), SetOptions.merge())
-                            .addOnSuccessListener(unused -> {
-                                if (binding == null || !isAdded()) return;
-                                setLoading(false);
-                                currentResumeUrl = "";
-                                currentStudent.resumeUrl = "";
-                                updateResumeStatusView();
-                                updateIncompleteBanner(currentStudent);
-                                Toast.makeText(requireContext(), "Resume removed", Toast.LENGTH_SHORT).show();
-                            })
-                            .addOnFailureListener(e -> {
-                                if (binding == null || !isAdded()) return;
-                                setLoading(false);
-                                Toast.makeText(requireContext(), R.string.error_generic, Toast.LENGTH_SHORT).show();
-                            });
-                })
-                .show();
-    }
-
-    private void updateResumeStatusView() {
-        if (currentResumeUrl != null && !currentResumeUrl.trim().isEmpty()) {
-            String displayName = "Resume uploaded";
-            try {
-                String path = Uri.parse(currentResumeUrl).getLastPathSegment();
-                if (path != null && !path.isEmpty()) {
-                    int slash = path.lastIndexOf('/');
-                    displayName = slash >= 0 ? path.substring(slash + 1) : path;
-                }
-            } catch (Exception ignored) {}
-            binding.tvResumeStatus.setText(displayName);
-            binding.tvResumeStatus.setTextColor(requireContext().getColor(R.color.secondary_dark));
-            binding.btnUploadResume.setText("Replace");
-            binding.btnRemoveResume.setVisibility(View.VISIBLE);
-        } else {
-            binding.tvResumeStatus.setText("No resume uploaded");
-            binding.tvResumeStatus.setTextColor(requireContext().getColor(R.color.text_secondary));
-            binding.btnUploadResume.setText(R.string.upload_resume);
-            binding.btnRemoveResume.setVisibility(View.GONE);
-        }
     }
 
     private void updateIncompleteBanner(Student student) {
@@ -711,6 +558,7 @@ public class StudentProfileFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        resumeSection.unbindView();
         binding = null;
     }
 }
