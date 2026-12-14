@@ -492,4 +492,5 @@ public final class AppConstants {
     // ── SharedPreferences Keys ──
     public static final String PREF_NAME = "app_prefs";
     public static final String PREF_ONBOARDING_COMPLETE = "onboarding_complete";
+    public static final String PREF_DARK_MODE = "dark_mode_enabled";
 }

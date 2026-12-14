@@ -5,6 +5,7 @@ import android.preference.PreferenceManager;
 
 import com.example.studentcareerhub.util.EmailVerificationGateObserver;
 import com.example.studentcareerhub.util.NotificationHelper;
+import com.example.studentcareerhub.util.ThemeHelper;
 
 import org.osmdroid.config.Configuration;
 
@@ -17,6 +18,7 @@ public class StudentCareerHubApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        ThemeHelper.applySavedTheme(this);
         Configuration.getInstance().load(
                 getApplicationContext(),
                 PreferenceManager.getDefaultSharedPreferences(getApplicationContext()));
