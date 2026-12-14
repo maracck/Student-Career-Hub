@@ -1,6 +1,5 @@
 package com.example.studentcareerhub.ui.student;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -17,20 +16,34 @@ import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentApplicationsBinding;
+import com.example.studentcareerhub.service.ApplicationService;
+import com.example.studentcareerhub.service.ApplicationStatusRules;
 import com.example.studentcareerhub.ui.adapter.ApplicationAdapter;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.example.studentcareerhub.ui.student.actions.WithdrawActionHandler;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Student applications list (Track A). Supports all 18 lifecycle statuses and delegates
+ * withdrawals through {@link WithdrawActionHandler} -> {@link ApplicationService} instead of
+ * deleting application documents.
+ */
 public class ApplicationsFragment extends Fragment implements ApplicationAdapter.OnApplicationListener {
+
+    private static final String FILTER_ALL = "ALL";
+    private static final String FILTER_IN_REVIEW = "IN_REVIEW";
+    private static final String FILTER_INTERVIEW_OFFER = "INTERVIEW_OFFER";
+    private static final String FILTER_HIRED = "HIRED";
+    private static final String FILTER_CLOSED = "CLOSED";
 
     private FragmentApplicationsBinding binding;
     private ApplicationAdapter adapter;
     private final List<Application> allApplications = new ArrayList<>();
-    private String currentFilter = "ALL";
+    private final WithdrawActionHandler withdrawActionHandler = new WithdrawActionHandler();
+    private String currentFilter = FILTER_ALL;
     private boolean hasLoadedOnce = false;
 
     @Nullable
@@ -60,11 +73,11 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
     }
 
     private void setupFilterChips() {
-        binding.chipAll.setOnClickListener(v -> { currentFilter = "ALL"; applyFilter(); });
-        binding.chipPending.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_PENDING; applyFilter(); });
-        binding.chipInterview.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_ACCEPTED; applyFilter(); });
-        binding.chipHired.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_HIRED; applyFilter(); });
-        binding.chipRejected.setOnClickListener(v -> { currentFilter = AppConstants.STATUS_REJECTED; applyFilter(); });
+        binding.chipAll.setOnClickListener(v -> { currentFilter = FILTER_ALL; applyFilter(); });
+        binding.chipPending.setOnClickListener(v -> { currentFilter = FILTER_IN_REVIEW; applyFilter(); });
+        binding.chipInterview.setOnClickListener(v -> { currentFilter = FILTER_INTERVIEW_OFFER; applyFilter(); });
+        binding.chipHired.setOnClickListener(v -> { currentFilter = FILTER_HIRED; applyFilter(); });
+        binding.chipRejected.setOnClickListener(v -> { currentFilter = FILTER_CLOSED; applyFilter(); });
     }
 
     private void loadApplications() {
@@ -89,12 +102,13 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                     binding.swipeRefresh.setRefreshing(false);
                     allApplications.clear();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Application app = doc.toObject(Application.class);
-                        if (app != null) {
-                            allApplications.add(app);
+                        Application application = doc.toObject(Application.class);
+                        if (application != null) {
+                            application.applicationId = doc.getId();
+                            ApplicationService.getInstance().expireOfferIfPast(application);
+                            allApplications.add(application);
                         }
                     }
-                    // Sort newest first
                     allApplications.sort((a, b) -> {
                         if (a.appliedAt == null && b.appliedAt == null) return 0;
                         if (a.appliedAt == null) return 1;
@@ -116,37 +130,60 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                 });
     }
 
+    private String resolveBucket(@Nullable String status) {
+        if (status == null) return FILTER_IN_REVIEW;
+        if (AppConstants.STATUS_PENDING.equals(status)
+                || AppConstants.STATUS_UNDER_REVIEW.equals(status)
+                || AppConstants.STATUS_VIEWED.equals(status)
+                || AppConstants.STATUS_SHORTLISTED.equals(status)
+                || AppConstants.STATUS_ON_HOLD.equals(status)) {
+            return FILTER_IN_REVIEW;
+        }
+        if (AppConstants.STATUS_INTERVIEW_SCHEDULED.equals(status)
+                || AppConstants.STATUS_INTERVIEW_DONE.equals(status)
+                || AppConstants.STATUS_OFFERED.equals(status)
+                || AppConstants.STATUS_OFFER_ACCEPTED.equals(status)
+                || AppConstants.STATUS_ACCEPTED.equals(status)) {
+            return FILTER_INTERVIEW_OFFER;
+        }
+        if (AppConstants.STATUS_HIRED.equals(status)
+                || AppConstants.STATUS_ACTIVE.equals(status)) {
+            return FILTER_HIRED;
+        }
+        if (ApplicationStatusRules.isFinalStatus(status)) {
+            return FILTER_CLOSED;
+        }
+        return FILTER_IN_REVIEW;
+    }
+
     private void updateChipCounts() {
         if (binding == null) return;
         int total = allApplications.size();
-        int pending = 0, interview = 0, hired = 0, rejected = 0;
-        for (Application app : allApplications) {
-            if (AppConstants.STATUS_PENDING.equals(app.status) || AppConstants.STATUS_VIEWED.equals(app.status)) {
-                pending++;
-            } else if (AppConstants.STATUS_ACCEPTED.equals(app.status)) {
-                interview++;
-            } else if (AppConstants.STATUS_HIRED.equals(app.status)) {
-                hired++;
-            } else if (AppConstants.STATUS_REJECTED.equals(app.status)) {
-                rejected++;
-            }
+        int inReview = 0;
+        int interviewOffer = 0;
+        int hired = 0;
+        int closed = 0;
+        for (Application application : allApplications) {
+            String bucket = resolveBucket(application.status);
+            if (FILTER_IN_REVIEW.equals(bucket)) inReview++;
+            else if (FILTER_INTERVIEW_OFFER.equals(bucket)) interviewOffer++;
+            else if (FILTER_HIRED.equals(bucket)) hired++;
+            else if (FILTER_CLOSED.equals(bucket)) closed++;
         }
         binding.chipAll.setText("All (" + total + ")");
-        binding.chipPending.setText("Pending (" + pending + ")");
-        binding.chipInterview.setText("Interview (" + interview + ")");
+        binding.chipPending.setText("In Review (" + inReview + ")");
+        binding.chipInterview.setText("Interview & Offer (" + interviewOffer + ")");
         binding.chipHired.setText("Hired (" + hired + ")");
-        binding.chipRejected.setText("Rejected (" + rejected + ")");
+        binding.chipRejected.setText("Closed (" + closed + ")");
     }
 
     private void applyFilter() {
         if (binding == null) return;
         List<Application> filtered = new ArrayList<>();
-        for (Application app : allApplications) {
-            boolean matches = "ALL".equals(currentFilter)
-                    || currentFilter.equals(app.status)
-                    || (AppConstants.STATUS_PENDING.equals(currentFilter) && AppConstants.STATUS_VIEWED.equals(app.status));
-            if (matches) {
-                filtered.add(app);
+        for (Application application : allApplications) {
+            if (FILTER_ALL.equals(currentFilter)
+                    || currentFilter.equals(resolveBucket(application.status))) {
+                filtered.add(application);
             }
         }
         adapter.setApplications(filtered);
@@ -158,33 +195,13 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
     @Override
     public void onWithdrawClick(Application application) {
         if (application == null || application.applicationId == null || !isAdded()) return;
-        if (!AppConstants.STATUS_PENDING.equals(application.status)) {
-            Toast.makeText(requireContext(), "Only pending applications can be withdrawn.", Toast.LENGTH_SHORT).show();
+        if (!withdrawActionHandler.isAvailable(application, AppConstants.ROLE_STUDENT)) {
+            Toast.makeText(requireContext(),
+                    "This application can no longer be withdrawn.",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.withdraw)
-                .setMessage(R.string.withdraw_confirm)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.confirm, (dialog, which) -> withdrawApplication(application))
-                .show();
-    }
-
-    private void withdrawApplication(Application application) {
-        FirestoreHelper.getInstance().applicationsCol()
-                .document(application.applicationId)
-                .delete()
-                .addOnSuccessListener(unused -> {
-                    if (!isAdded() || binding == null) return;
-                    Snackbar.make(binding.getRoot(), R.string.application_withdrawn, Snackbar.LENGTH_SHORT).show();
-                    allApplications.remove(application);
-                    updateChipCounts();
-                    applyFilter();
-                })
-                .addOnFailureListener(e -> {
-                    if (!isAdded() || binding == null) return;
-                    Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_SHORT).show();
-                });
+        withdrawActionHandler.perform(requireContext(), application, this::loadApplications);
     }
 
     @Override

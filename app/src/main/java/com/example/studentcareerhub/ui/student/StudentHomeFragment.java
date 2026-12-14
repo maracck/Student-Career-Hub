@@ -16,15 +16,20 @@ import com.example.studentcareerhub.data.local.JobDao;
 import com.example.studentcareerhub.data.local.JobEntity;
 import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Job;
+import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentStudentHomeBinding;
+import com.example.studentcareerhub.service.schedule.StudentScheduleLoader;
 import com.example.studentcareerhub.ui.adapter.JobAdapter;
+import com.example.studentcareerhub.util.MatchingUtil;
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.Query;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,8 +40,12 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
     private JobAdapter jobAdapter;
     private JobDao jobDao;
     private ExecutorService dbExecutor;
+    private final List<Job> allOpenJobs = new ArrayList<>();
     private final List<Job> recentJobs = new ArrayList<>();
     private final Set<String> savedJobIds = new HashSet<>();
+    private final List<Application> studentApplications = new ArrayList<>();
+    private final Map<String, MatchingUtil.MatchResult> matchResultsByJobId = new HashMap<>();
+    private Student currentStudent;
 
     @Nullable
     @Override
@@ -56,11 +65,13 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
         setupRecyclerView();
         binding.swipeRefresh.setOnRefreshListener(() -> {
             loadApplicationStats();
+            loadStudentScheduleContext();
             loadRecentJobs();
         });
         observeSavedJobs();
         loadUserGreeting();
         loadApplicationStats();
+        loadStudentScheduleContext();
         loadRecentJobs();
     }
 
@@ -121,9 +132,11 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Application app = doc.toObject(Application.class);
                         if (app == null || app.status == null) continue;
-                        if (AppConstants.STATUS_PENDING.equals(app.status)) {
+                        if (AppConstants.STATUS_PENDING.equals(app.status)
+                                || AppConstants.STATUS_UNDER_REVIEW.equals(app.status)) {
                             pendingCount++;
-                        } else if (AppConstants.STATUS_ACCEPTED.equals(app.status)) {
+                        } else if (AppConstants.STATUS_INTERVIEW_SCHEDULED.equals(app.status)
+                                || AppConstants.STATUS_INTERVIEW_DONE.equals(app.status)) {
                             interviewCount++;
                         }
                     }
@@ -134,6 +147,16 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
 
     private boolean hasLoadedOnce = false;
 
+    private void loadStudentScheduleContext() {
+        StudentScheduleLoader.loadForCurrentStudent((student, applications) -> {
+            if (!isAdded() || binding == null) return;
+            currentStudent = student;
+            studentApplications.clear();
+            studentApplications.addAll(applications);
+            rankAndDisplayJobs();
+        });
+    }
+
     private void loadRecentJobs() {
         if (!hasLoadedOnce) {
             com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvRecentJobs, 3);
@@ -143,9 +166,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
         binding.tvEmptyRecentJobs.setVisibility(View.GONE);
 
         FirestoreHelper.getInstance().jobsCol()
-                .whereEqualTo("status", AppConstants.JOB_ACTIVE)
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(10)
+                .whereEqualTo("jobState", AppConstants.JOB_STATE_ACTIVE)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (!isAdded() || binding == null) return;
@@ -153,18 +174,20 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                     com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvRecentJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
-                    recentJobs.clear();
+                    allOpenJobs.clear();
+                    Date now = new Date();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
                         Job job = doc.toObject(Job.class);
                         if (job != null) {
+                            job.jobId = doc.getId();
+                            if (!MatchingUtil.isJobOpenForStudents(job, now)) {
+                                continue;
+                            }
                             job.isSaved = savedJobIds.contains(job.jobId);
-                            recentJobs.add(job);
+                            allOpenJobs.add(job);
                         }
                     }
-                    jobAdapter.setJobs(recentJobs);
-                    boolean isEmpty = recentJobs.isEmpty();
-                    binding.tvEmptyRecentJobs.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-                    binding.rvRecentJobs.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+                    rankAndDisplayJobs();
                 })
                 .addOnFailureListener(e -> {
                     if (!isAdded() || binding == null) return;
@@ -181,6 +204,43 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                             .setAction("Retry", v -> loadRecentJobs())
                             .show();
                 });
+    }
+
+    private void rankAndDisplayJobs() {
+        if (binding == null) return;
+        Date now = new Date();
+        List<Job> rankedJobs = new ArrayList<>(allOpenJobs);
+        matchResultsByJobId.clear();
+        matchResultsByJobId.putAll(MatchingUtil.rankJobsByMatch(
+                currentStudent, rankedJobs, studentApplications, now));
+        MatchingUtil.sortJobsByMatch(rankedJobs, matchResultsByJobId);
+
+        recentJobs.clear();
+        int limit = Math.min(10, rankedJobs.size());
+        for (int index = 0; index < limit; index++) {
+            Job job = rankedJobs.get(index);
+            job.isSaved = savedJobIds.contains(job.jobId);
+            recentJobs.add(job);
+        }
+
+        if (jobAdapter != null) {
+            jobAdapter.setMatchResults(matchResultsByJobId);
+            jobAdapter.setJobs(recentJobs);
+        }
+        boolean isEmpty = recentJobs.isEmpty();
+        if (hasLoadedOnce) {
+            binding.tvEmptyRecentJobs.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+            binding.rvRecentJobs.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (hasLoadedOnce) {
+            loadStudentScheduleContext();
+            loadApplicationStats();
+        }
     }
 
     @Override

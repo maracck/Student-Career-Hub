@@ -12,11 +12,14 @@ import androidx.core.view.WindowInsetsCompat;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.ActivityAdminRegisterBinding;
-import com.example.studentcareerhub.ui.admin.AdminMainActivity;
+import com.example.studentcareerhub.util.AccountGateHelper;
+import com.example.studentcareerhub.util.AuditLogger;
+import com.example.studentcareerhub.util.MfaSessionManager;
 import com.example.studentcareerhub.util.NotificationHelper;
 import com.example.studentcareerhub.util.SnackbarHelper;
 import com.example.studentcareerhub.util.ToolbarHelper;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.Date;
@@ -127,7 +130,10 @@ public class AdminRegisterActivity extends AppCompatActivity {
                         SnackbarHelper.show(binding.getRoot(), "Failed to create account.");
                         return;
                     }
-                    String uid = authResult.getUser().getUid();
+                    FirebaseUser adminUser = authResult.getUser();
+                    MfaSessionManager.clearSession(this);
+                    adminUser.sendEmailVerification();
+                    String uid = adminUser.getUid();
                     saveAdminUserDocument(uid, name, email, inviteCode, reusable);
                 })
                 .addOnFailureListener(e -> {
@@ -146,12 +152,23 @@ public class AdminRegisterActivity extends AppCompatActivity {
         userDoc.put("role", AppConstants.ROLE_ADMIN);
         userDoc.put("inviteCode", inviteCode);
         userDoc.put("photoUrl", "");
+        userDoc.put("accountState", AppConstants.ACCOUNT_STATE_ACTIVE);
+        userDoc.put("mfaEnabled", false);
+        userDoc.put("deletionRequested", false);
+        userDoc.put("consentAcceptedAt", new Date());
         userDoc.put("createdAt", new Date());
 
         mFirestore.collection(AppConstants.COL_USERS)
                 .document(uid)
                 .set(userDoc)
                 .addOnSuccessListener(unused -> {
+                    AuditLogger.log(
+                            uid,
+                            AppConstants.ROLE_ADMIN,
+                            AppConstants.AUDIT_SIGN_UP,
+                            "USER",
+                            uid,
+                            "Admin account registered");
                     if (!reusable) {
                         consumeInviteCode(inviteCode, uid);
                     }
@@ -177,10 +194,12 @@ public class AdminRegisterActivity extends AppCompatActivity {
     private void onAdminRegistered() {
         NotificationHelper.syncFcmToken();
         setLoading(false);
-        Intent intent = new Intent(this, AdminMainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(intent);
-        finish();
+        AccountGateHelper.routeAuthenticatedUser(
+                this,
+                mAuth.getCurrentUser(),
+                false,
+                false,
+                null);
     }
 
     private void clearErrors() {

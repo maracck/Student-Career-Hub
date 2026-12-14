@@ -16,25 +16,37 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Employer;
+import com.example.studentcareerhub.data.model.Student;
+import com.example.studentcareerhub.data.model.User;
+import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentAdminVerificationsBinding;
 import com.example.studentcareerhub.util.SnackbarHelper;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Filterable, searchable list of employer verification applications.
+ * Filterable, searchable verification queue covering both Students (school IDs + birth date)
+ * and Employers (business permits and registration documents).
  */
 public class AdminVerificationsFragment extends Fragment {
 
     private FragmentAdminVerificationsBinding binding;
-    private AdminEmployerAdapter adapter;
-    private final List<Employer> allEmployers = new ArrayList<>();
+    private AdminEmployerAdapter employerAdapter;
+    private AdminStudentVerificationAdapter studentAdapter;
 
+    private final List<Employer> allEmployers = new ArrayList<>();
+    private final List<AdminStudentVerificationAdapter.StudentVerificationItem> allStudents = new ArrayList<>();
+
+    private boolean showStudents = true;
     @Nullable
     private String selectedStatusFilter = AppConstants.VERIFICATION_PENDING;
     private String searchQuery = "";
@@ -53,16 +65,27 @@ public class AdminVerificationsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        adapter = new AdminEmployerAdapter(employer -> {
+        employerAdapter = new AdminEmployerAdapter(employer -> {
             Intent intent = new Intent(requireContext(), AdminVerificationDetailActivity.class);
             intent.putExtra(AdminVerificationDetailActivity.EXTRA_EMPLOYER_ID, employer.uid);
             startActivity(intent);
         });
 
-        binding.rvEmployers.setLayoutManager(new LinearLayoutManager(requireContext()));
-        binding.rvEmployers.setAdapter(adapter);
+        studentAdapter = new AdminStudentVerificationAdapter(item ->
+                AdminStudentVerificationDetailActivity.start(requireContext(), item.student.uid));
 
-        binding.swipeRefresh.setOnRefreshListener(this::loadEmployers);
+        binding.rvEmployers.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.rvEmployers.setAdapter(studentAdapter);
+
+        binding.swipeRefresh.setOnRefreshListener(this::loadVerifications);
+
+        binding.chipGroupRole.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            showStudents = (id == R.id.chipRoleStudents);
+            binding.rvEmployers.setAdapter(showStudents ? studentAdapter : employerAdapter);
+            applyFilters();
+        });
 
         binding.chipGroupFilter.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.isEmpty()) return;
@@ -98,12 +121,23 @@ public class AdminVerificationsFragment extends Fragment {
     public void onResume() {
         super.onResume();
         if (getActivity() instanceof AdminMainActivity) {
-            String requestedFilter = ((AdminMainActivity) getActivity()).consumePendingVerificationFilter();
+            AdminMainActivity host = (AdminMainActivity) getActivity();
+            Boolean requestedStudentTab = host.consumePendingVerificationShowStudents();
+            if (requestedStudentTab != null) {
+                showStudents = requestedStudentTab;
+                if (showStudents) {
+                    binding.chipRoleStudents.setChecked(true);
+                } else {
+                    binding.chipRoleEmployers.setChecked(true);
+                }
+                binding.rvEmployers.setAdapter(showStudents ? studentAdapter : employerAdapter);
+            }
+            String requestedFilter = host.consumePendingVerificationFilter();
             if (requestedFilter != null || selectedStatusFilter != null) {
                 applyChipSelection(requestedFilter != null ? requestedFilter : selectedStatusFilter);
             }
         }
-        loadEmployers();
+        loadVerifications();
     }
 
     private void applyChipSelection(@Nullable String filter) {
@@ -119,20 +153,56 @@ public class AdminVerificationsFragment extends Fragment {
         }
     }
 
-    private void loadEmployers() {
+    private void loadVerifications() {
         binding.swipeRefresh.setRefreshing(true);
-        FirebaseFirestore.getInstance()
-                .collection(AppConstants.COL_EMPLOYERS)
-                .get()
-                .addOnSuccessListener(snapshots -> {
+        FirestoreHelper firestoreHelper = FirestoreHelper.getInstance();
+        Task<QuerySnapshot> usersTask = firestoreHelper.usersCol().get();
+        Task<QuerySnapshot> studentsTask = firestoreHelper.studentsCol().get();
+        Task<QuerySnapshot> employersTask = firestoreHelper.employersCol().get();
+
+        Tasks.whenAllComplete(usersTask, studentsTask, employersTask)
+                .addOnSuccessListener(tasks -> {
                     if (binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
+
+                    Map<String, User> usersByUid = new HashMap<>();
+                    if (usersTask.isSuccessful() && usersTask.getResult() != null) {
+                        for (DocumentSnapshot doc : usersTask.getResult().getDocuments()) {
+                            User user = doc.toObject(User.class);
+                            if (user != null) {
+                                user.uid = doc.getId();
+                                usersByUid.put(user.uid, user);
+                            }
+                        }
+                    }
+
+                    allStudents.clear();
+                    if (studentsTask.isSuccessful() && studentsTask.getResult() != null) {
+                        for (DocumentSnapshot doc : studentsTask.getResult().getDocuments()) {
+                            Student student = doc.toObject(Student.class);
+                            if (student == null) continue;
+                            student.uid = doc.getId();
+                            allStudents.add(new AdminStudentVerificationAdapter.StudentVerificationItem(
+                                    student, usersByUid.get(student.uid)));
+                        }
+                    }
+                    Collections.sort(allStudents, (a, b) -> {
+                        int pa = priorityRank(AdminStudentVerificationAdapter.resolveStudentStatus(a.student));
+                        int pb = priorityRank(AdminStudentVerificationAdapter.resolveStudentStatus(b.student));
+                        if (pa != pb) return Integer.compare(pa, pb);
+                        String na = a.user != null && a.user.name != null ? a.user.name : "";
+                        String nb = b.user != null && b.user.name != null ? b.user.name : "";
+                        return na.compareToIgnoreCase(nb);
+                    });
+
                     allEmployers.clear();
-                    for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        Employer employer = doc.toObject(Employer.class);
-                        if (employer == null) continue;
-                        employer.uid = doc.getId();
-                        allEmployers.add(employer);
+                    if (employersTask.isSuccessful() && employersTask.getResult() != null) {
+                        for (DocumentSnapshot doc : employersTask.getResult().getDocuments()) {
+                            Employer employer = doc.toObject(Employer.class);
+                            if (employer == null) continue;
+                            employer.uid = doc.getId();
+                            allEmployers.add(employer);
+                        }
                     }
                     Collections.sort(allEmployers, (a, b) -> {
                         if (a.verificationSubmittedAt == null && b.verificationSubmittedAt == null) return 0;
@@ -140,36 +210,71 @@ public class AdminVerificationsFragment extends Fragment {
                         if (b.verificationSubmittedAt == null) return -1;
                         return a.verificationSubmittedAt.compareTo(b.verificationSubmittedAt);
                     });
+
                     applyFilters();
                 })
                 .addOnFailureListener(e -> {
                     if (binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
-                    SnackbarHelper.show(binding.getRoot(), "Failed to load employers.");
+                    SnackbarHelper.show(binding.getRoot(), "Failed to load verification queues.");
                 });
+    }
+
+    private int priorityRank(@NonNull String status) {
+        if (AppConstants.STUDENT_VERIFICATION_PENDING.equals(status)) return 0;
+        if (AppConstants.STUDENT_VERIFICATION_REJECTED.equals(status)) return 1;
+        if (AppConstants.STUDENT_VERIFICATION_NOT_SUBMITTED.equals(status)) return 2;
+        return 3;
     }
 
     private void applyFilters() {
         if (binding == null) return;
-        List<Employer> filtered = new ArrayList<>();
-        for (Employer employer : allEmployers) {
-            String status = employer.getEffectiveVerificationStatus();
-            if (selectedStatusFilter != null && !selectedStatusFilter.equals(status)) {
-                continue;
+        if (showStudents) {
+            List<AdminStudentVerificationAdapter.StudentVerificationItem> filtered = new ArrayList<>();
+            for (AdminStudentVerificationAdapter.StudentVerificationItem item : allStudents) {
+                String status = AdminStudentVerificationAdapter.resolveStudentStatus(item.student);
+                if (selectedStatusFilter != null) {
+                    if (AppConstants.VERIFICATION_VERIFIED.equals(selectedStatusFilter)) {
+                        if (!AppConstants.STUDENT_VERIFICATION_APPROVED.equals(status)) continue;
+                    } else if (!selectedStatusFilter.equals(status)) {
+                        continue;
+                    }
+                }
+                if (!searchQuery.isEmpty()) {
+                    String name = item.user != null && item.user.name != null
+                            ? item.user.name.toLowerCase(Locale.ROOT) : "";
+                    String school = item.student.school != null
+                            ? item.student.school.toLowerCase(Locale.ROOT) : "";
+                    String email = item.user != null && item.user.email != null
+                            ? item.user.email.toLowerCase(Locale.ROOT) : "";
+                    if (!name.contains(searchQuery)
+                            && !school.contains(searchQuery)
+                            && !email.contains(searchQuery)) {
+                        continue;
+                    }
+                }
+                filtered.add(item);
             }
-            if (!searchQuery.isEmpty()) {
-                String name = employer.businessName != null
-                        ? employer.businessName.toLowerCase(Locale.ROOT)
-                        : "";
-                if (!name.contains(searchQuery)) {
+            studentAdapter.setItems(filtered);
+            binding.tvEmptyState.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
+        } else {
+            List<Employer> filtered = new ArrayList<>();
+            for (Employer employer : allEmployers) {
+                String status = employer.getEffectiveVerificationStatus();
+                if (selectedStatusFilter != null && !selectedStatusFilter.equals(status)) {
                     continue;
                 }
+                if (!searchQuery.isEmpty()) {
+                    String name = employer.getEffectiveCompanyName().toLowerCase(Locale.ROOT);
+                    if (!name.contains(searchQuery)) {
+                        continue;
+                    }
+                }
+                filtered.add(employer);
             }
-            filtered.add(employer);
+            employerAdapter.setItems(filtered);
+            binding.tvEmptyState.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
         }
-
-        adapter.setItems(filtered);
-        binding.tvEmptyState.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     @Override

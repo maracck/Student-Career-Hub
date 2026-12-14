@@ -21,13 +21,13 @@
         android:id="@+id/nav_admin_jobs"
         android:name="com.example.studentcareerhub.ui.admin.AdminJobApprovalsFragment"
         android:label="Job Approvals"
-        tools:layout="@layout/fragment_stage0_stub" />
+        tools:layout="@layout/fragment_admin_job_approvals" />
 
     <fragment
         android:id="@+id/nav_admin_reports"
         android:name="com.example.studentcareerhub.ui.admin.AdminReportsFragment"
         android:label="Reports"
-        tools:layout="@layout/fragment_stage0_stub" />
+        tools:layout="@layout/fragment_admin_reports" />
 
     <fragment
         android:id="@+id/nav_admin_problems"
@@ -39,13 +39,13 @@
         android:id="@+id/nav_admin_audit"
         android:name="com.example.studentcareerhub.ui.admin.AdminAuditLogFragment"
         android:label="Audit Log"
-        tools:layout="@layout/fragment_stage0_stub" />
+        tools:layout="@layout/fragment_admin_audit_log" />
 
     <fragment
         android:id="@+id/nav_admin_feedback"
         android:name="com.example.studentcareerhub.ui.admin.AdminFeedbackFragment"
         android:label="Feedback"
-        tools:layout="@layout/fragment_stage0_stub" />
+        tools:layout="@layout/fragment_admin_feedback" />
 
     <fragment
         android:id="@+id/nav_admin_account"

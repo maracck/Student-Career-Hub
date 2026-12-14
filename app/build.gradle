@@ -98,6 +98,9 @@ dependencies {
     // OpenStreetMap (OSMDroid)
     implementation libs.osmdroid.android
 
+    // ZXing (QR code generation for TOTP 2FA)
+    implementation libs.zxing.core
+
     // Testing
     testImplementation libs.junit
     androidTestImplementation libs.ext.junit

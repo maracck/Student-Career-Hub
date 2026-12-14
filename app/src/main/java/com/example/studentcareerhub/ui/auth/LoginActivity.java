@@ -16,12 +16,10 @@ import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 
 import com.example.studentcareerhub.BuildConfig;
-import com.example.studentcareerhub.R;
-import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.databinding.LoginActivityBinding;
-import com.example.studentcareerhub.ui.admin.AdminMainActivity;
-import com.example.studentcareerhub.ui.employer.EmployerMainActivity;
-import com.example.studentcareerhub.ui.student.StudentMainActivity;
+import com.example.studentcareerhub.util.AccountGateHelper;
+import com.example.studentcareerhub.util.MfaSessionManager;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.material.snackbar.Snackbar;
@@ -109,12 +107,16 @@ public class LoginActivity extends AppCompatActivity {
         binding.tilPassword.setError(null);
 
         setLoading(true);
+        MfaSessionManager.clearSession(this);
 
         mAuth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
-                    FirebaseUser user = authResult.getUser();
-                    if (user != null)
-                        fetchRoleAndRoute(user.getUid());
+                    FirebaseUser signedInUser = authResult.getUser();
+                    if (signedInUser != null) {
+                        fetchRoleAndRoute(signedInUser);
+                    } else {
+                        setLoading(false);
+                    }
                 })
                 .addOnFailureListener(e -> {
                     setLoading(false);
@@ -184,13 +186,14 @@ public class LoginActivity extends AppCompatActivity {
             GoogleIdTokenCredential googleCredential = GoogleIdTokenCredential.createFrom(credential.getData());
             AuthCredential firebaseCredential = GoogleAuthProvider.getCredential(googleCredential.getIdToken(), null);
 
+            MfaSessionManager.clearSession(this);
             mAuth.signInWithCredential(firebaseCredential)
                     .addOnSuccessListener(authResult -> {
-                        FirebaseUser user = authResult.getUser();
-                        if (user != null) {
-                            // New Google user: may not have a Firestore doc yet — fetchRoleAndRoute handles
-                            // it
-                            fetchRoleAndRoute(user.getUid());
+                        FirebaseUser signedInUser = authResult.getUser();
+                        if (signedInUser != null) {
+                            fetchRoleAndRoute(signedInUser);
+                        } else {
+                            setLoading(false);
                         }
                     })
                     .addOnFailureListener(e -> {
@@ -212,30 +215,13 @@ public class LoginActivity extends AppCompatActivity {
     // Firestore Role Routing
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void fetchRoleAndRoute(String uid) {
-        mFirestore.collection("users").document(uid)
-                .get()
-                .addOnSuccessListener(doc -> {
-                    setLoading(false);
-                    if (doc.exists()) {
-                        com.example.studentcareerhub.util.NotificationHelper.syncFcmToken();
-                        String role = doc.getString("role");
-                        if (AppConstants.ROLE_ADMIN.equals(role)) {
-                            routeTo(AdminMainActivity.class);
-                        } else if (AppConstants.ROLE_EMPLOYER.equals(role)) {
-                            routeTo(EmployerMainActivity.class);
-                        } else {
-                            routeTo(StudentMainActivity.class); // default to student
-                        }
-                    } else {
-                        // No Firestore document — Google sign-in for first-time user
-                        // Send to Register to pick a role
-                        com.example.studentcareerhub.util.SnackbarHelper.show(
-                                binding.getRoot(), "Please complete your registration.");
-                        routeTo(RegisterActivity.class);
-                    }
-                })
-                .addOnFailureListener(e -> {
+    private void fetchRoleAndRoute(FirebaseUser signedInUser) {
+        AccountGateHelper.routeAuthenticatedUser(
+                this,
+                signedInUser,
+                false,
+                false,
+                () -> {
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
                             "Could not load profile. Check your connection.",

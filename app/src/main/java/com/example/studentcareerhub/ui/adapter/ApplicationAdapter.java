@@ -1,18 +1,23 @@
 package com.example.studentcareerhub.ui.adapter;
 
 import android.content.res.ColorStateList;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Application;
+import com.example.studentcareerhub.ui.student.ApplicationDetailActivity;
+import com.example.studentcareerhub.ui.student.JobDetailActivity;
+import com.example.studentcareerhub.ui.student.actions.WithdrawActionHandler;
 import com.example.studentcareerhub.util.DateUtil;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
@@ -59,12 +64,15 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvJobTitle;
-        TextView tvEmployerName;
-        Chip chipStatus;
-        TextView tvAppliedDate;
-        TextView tvInterviewDate;
-        MaterialButton btnWithdraw;
+        private static final WithdrawActionHandler WITHDRAW_HANDLER = new WithdrawActionHandler();
+
+        final TextView tvJobTitle;
+        final TextView tvEmployerName;
+        final Chip chipStatus;
+        final TextView tvAppliedDate;
+        final TextView tvInterviewDate;
+        final TextView tvStatusReason;
+        final MaterialButton btnWithdraw;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -73,78 +81,100 @@ public class ApplicationAdapter extends RecyclerView.Adapter<ApplicationAdapter.
             chipStatus = itemView.findViewById(R.id.chipStatus);
             tvAppliedDate = itemView.findViewById(R.id.tvAppliedDate);
             tvInterviewDate = itemView.findViewById(R.id.tvInterviewDate);
+            tvStatusReason = itemView.findViewById(R.id.tvStatusReason);
             btnWithdraw = itemView.findViewById(R.id.btnWithdraw);
         }
 
-        void bind(Application app, OnApplicationListener listener) {
-            tvJobTitle.setText(app.jobTitle != null ? app.jobTitle : "");
-            tvEmployerName.setText(app.employerName != null ? app.employerName : "");
+        void bind(Application application, OnApplicationListener listener) {
+            tvJobTitle.setText(application.jobTitle != null ? application.jobTitle : "");
+            tvEmployerName.setText(application.employerName != null ? application.employerName : "");
 
-            // Status chip
-            String status = app.status != null ? app.status : AppConstants.STATUS_PENDING;
-            chipStatus.setText(statusLabel(status));
-            int chipColor = statusColor(itemView, status);
-            chipStatus.setChipBackgroundColor(ColorStateList.valueOf(chipColor));
+            String status = application.status != null ? application.status : AppConstants.STATUS_PENDING;
+            chipStatus.setText(AppConstants.getStudentStatusLabel(status));
+            chipStatus.setChipBackgroundColor(ColorStateList.valueOf(statusColor(itemView, status)));
             chipStatus.setTextColor(ContextCompat.getColor(itemView.getContext(), R.color.white));
 
-            // Applied date
-            if (app.appliedAt != null) {
-                tvAppliedDate.setText("Applied " + DateUtil.getRelativeTime(app.appliedAt));
+            if (application.appliedAt != null) {
+                tvAppliedDate.setText("Applied " + DateUtil.getRelativeTime(application.appliedAt));
                 tvAppliedDate.setVisibility(View.VISIBLE);
             } else {
                 tvAppliedDate.setVisibility(View.GONE);
             }
 
-            // Interview date (only shown for ACCEPTED)
-            if (AppConstants.STATUS_ACCEPTED.equals(status) && app.interviewDate != null) {
+            if ((AppConstants.STATUS_INTERVIEW_SCHEDULED.equals(status)
+                    || AppConstants.STATUS_ACCEPTED.equals(status))
+                    && application.interviewDate != null) {
                 SimpleDateFormat sdf = new SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault());
-                tvInterviewDate.setText("Interview: " + sdf.format(app.interviewDate));
+                tvInterviewDate.setText("Interview: " + sdf.format(application.interviewDate));
                 tvInterviewDate.setVisibility(View.VISIBLE);
             } else {
                 tvInterviewDate.setVisibility(View.GONE);
             }
 
-            // Withdraw button — only for PENDING
-            boolean canWithdraw = AppConstants.STATUS_PENDING.equals(status);
+            String reason = firstNonEmpty(
+                    application.rejectionReason,
+                    application.withdrawReason,
+                    application.closeReason,
+                    application.endReason);
+            if (!TextUtils.isEmpty(reason)) {
+                tvStatusReason.setText("Note: " + reason);
+                tvStatusReason.setVisibility(View.VISIBLE);
+            } else {
+                tvStatusReason.setVisibility(View.GONE);
+            }
+
+            boolean canWithdraw = WITHDRAW_HANDLER.isAvailable(application, AppConstants.ROLE_STUDENT);
             btnWithdraw.setVisibility(canWithdraw ? View.VISIBLE : View.GONE);
             btnWithdraw.setOnClickListener(v -> {
-                if (listener != null) listener.onWithdrawClick(app);
+                if (listener != null) listener.onWithdrawClick(application);
             });
 
             itemView.setOnClickListener(v -> {
-                if (app.applicationId != null && !app.applicationId.trim().isEmpty()) {
-                    com.example.studentcareerhub.ui.student.ApplicationDetailActivity.start(
-                            itemView.getContext(), app.applicationId);
-                } else if (app.jobId != null && !app.jobId.trim().isEmpty()) {
+                if (application.applicationId != null && !application.applicationId.trim().isEmpty()) {
+                    ApplicationDetailActivity.start(itemView.getContext(), application.applicationId);
+                } else if (application.jobId != null && !application.jobId.trim().isEmpty()) {
                     android.content.Intent intent = new android.content.Intent(
                             itemView.getContext(),
-                            com.example.studentcareerhub.ui.student.JobDetailActivity.class);
-                    intent.putExtra(
-                            com.example.studentcareerhub.ui.student.JobDetailActivity.EXTRA_JOB_ID,
-                            app.jobId);
+                            JobDetailActivity.class);
+                    intent.putExtra(JobDetailActivity.EXTRA_JOB_ID, application.jobId);
                     itemView.getContext().startActivity(intent);
                 }
             });
         }
 
-        private String statusLabel(String status) {
-            switch (status) {
-                case AppConstants.STATUS_PENDING:  return "Pending";
-                case AppConstants.STATUS_VIEWED:   return "Viewed";
-                case AppConstants.STATUS_ACCEPTED: return "Interview";
-                case AppConstants.STATUS_REJECTED: return "Rejected";
-                case AppConstants.STATUS_HIRED:    return "Hired";
-                default: return status;
+        @Nullable
+        private String firstNonEmpty(@Nullable String... values) {
+            for (String value : values) {
+                if (!TextUtils.isEmpty(value)) return value.trim();
             }
+            return null;
         }
 
         private int statusColor(View view, String status) {
             switch (status) {
-                case AppConstants.STATUS_VIEWED:   return ContextCompat.getColor(view.getContext(), R.color.verified);
-                case AppConstants.STATUS_ACCEPTED: return ContextCompat.getColor(view.getContext(), R.color.secondary);
-                case AppConstants.STATUS_REJECTED: return ContextCompat.getColor(view.getContext(), R.color.error);
-                case AppConstants.STATUS_HIRED:    return ContextCompat.getColor(view.getContext(), R.color.secondary_dark);
-                default:                           return ContextCompat.getColor(view.getContext(), R.color.text_placeholder);
+                case AppConstants.STATUS_UNDER_REVIEW:
+                case AppConstants.STATUS_VIEWED:
+                case AppConstants.STATUS_SHORTLISTED:
+                    return ContextCompat.getColor(view.getContext(), R.color.verified);
+                case AppConstants.STATUS_INTERVIEW_SCHEDULED:
+                case AppConstants.STATUS_INTERVIEW_DONE:
+                case AppConstants.STATUS_ACCEPTED:
+                    return ContextCompat.getColor(view.getContext(), R.color.secondary);
+                case AppConstants.STATUS_OFFERED:
+                case AppConstants.STATUS_OFFER_ACCEPTED:
+                case AppConstants.STATUS_HIRED:
+                case AppConstants.STATUS_ACTIVE:
+                    return ContextCompat.getColor(view.getContext(), R.color.secondary_dark);
+                case AppConstants.STATUS_REJECTED:
+                case AppConstants.STATUS_WITHDRAWN:
+                case AppConstants.STATUS_OFFER_DECLINED:
+                case AppConstants.STATUS_OFFER_EXPIRED:
+                case AppConstants.STATUS_OFFER_RESCINDED:
+                case AppConstants.STATUS_HIRE_CANCELLED:
+                case AppConstants.STATUS_JOB_CLOSED:
+                    return ContextCompat.getColor(view.getContext(), R.color.error);
+                default:
+                    return ContextCompat.getColor(view.getContext(), R.color.text_placeholder);
             }
         }
     }
