@@ -3,15 +3,18 @@ package com.example.studentcareerhub.service.schedule;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
+import com.example.studentcareerhub.service.ApplicationService;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -52,19 +55,24 @@ public final class StudentScheduleLoader {
                     Student student = null;
                     if (studentTask.isSuccessful() && studentTask.getResult() != null
                             && studentTask.getResult().exists()) {
-                        student = studentTask.getResult().toObject(Student.class);
+                        student = FirestoreHelper.safeToObject(studentTask.getResult(), Student.class);
                         if (student != null && (student.uid == null || student.uid.isEmpty())) {
                             student.uid = studentTask.getResult().getId();
                         }
                     }
 
                     List<Application> studentApplications = new ArrayList<>();
+                    Date now = new Date();
                     if (applicationsTask.isSuccessful() && applicationsTask.getResult() != null) {
                         for (DocumentSnapshot applicationDoc : applicationsTask.getResult().getDocuments()) {
-                            Application application = applicationDoc.toObject(Application.class);
+                            Application application = FirestoreHelper.safeToObject(applicationDoc, Application.class);
                             if (application != null) {
                                 application.applicationId = applicationDoc.getId();
                                 studentApplications.add(application);
+                                if (AppConstants.STATUS_OFFERED.equals(application.status)
+                                        && application.isOfferExpired(now)) {
+                                    ApplicationService.getInstance().expireOfferIfPast(application);
+                                }
                             }
                         }
                     }

@@ -82,7 +82,7 @@ public class ApplicationDetailActivity extends AppCompatActivity {
                     if (isFinishing() || isDestroyed()) return;
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
-                    Application application = doc.toObject(Application.class);
+                    Application application = FirestoreHelper.safeToObject(doc, Application.class);
                     if (application == null) {
                         SnackbarHelper.show(binding.getRoot(), "Application not found.");
                         return;
@@ -183,7 +183,10 @@ public class ApplicationDetailActivity extends AppCompatActivity {
         }
     }
 
-    private int resolveStatusColor(@NonNull String status) {
+    private int resolveStatusColor(@Nullable String status) {
+        if (status == null) {
+            return ContextCompat.getColor(this, R.color.primary);
+        }
         switch (status) {
             case AppConstants.STATUS_UNDER_REVIEW:
             case AppConstants.STATUS_VIEWED:

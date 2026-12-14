@@ -237,6 +237,7 @@ public class RegisterActivity extends AppCompatActivity {
 
         firebaseAuth.createUserWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
+                    if (isFinishing() || isDestroyed()) return;
                     FirebaseUser createdUser = authResult.getUser();
                     if (createdUser == null) {
                         setLoading(false);
@@ -247,6 +248,7 @@ public class RegisterActivity extends AppCompatActivity {
                     saveUserToFirestore(createdUser, fullName, email);
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
                             "Registration failed: " + exception.getMessage(),
@@ -277,6 +279,7 @@ public class RegisterActivity extends AppCompatActivity {
         firestore.collection(AppConstants.COL_USERS).document(uid)
                 .set(userDoc)
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     AuditLogger.log(
                             uid,
                             selectedRole,
@@ -287,6 +290,7 @@ public class RegisterActivity extends AppCompatActivity {
                     saveRoleDocument(createdUser, fullName);
                 })
                 .addOnFailureListener(exception -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     Snackbar.make(binding.getRoot(),
                             "Failed to save profile: " + exception.getMessage(),
@@ -312,8 +316,12 @@ public class RegisterActivity extends AppCompatActivity {
             roleDoc.put("verificationStatus", AppConstants.STUDENT_VERIFICATION_NOT_SUBMITTED);
 
             firestore.collection(AppConstants.COL_STUDENTS).document(uid).set(roleDoc)
-                    .addOnSuccessListener(unused -> onRegistrationSuccess(createdUser))
+                    .addOnSuccessListener(unused -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        onRegistrationSuccess(createdUser);
+                    })
                     .addOnFailureListener(exception -> {
+                        if (isFinishing() || isDestroyed()) return;
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
                                 "Profile setup failed: " + exception.getMessage(),
@@ -334,6 +342,7 @@ public class RegisterActivity extends AppCompatActivity {
 
             firestore.collection(AppConstants.COL_EMPLOYERS).document(uid).set(roleDoc)
                     .addOnSuccessListener(unused -> {
+                        if (isFinishing() || isDestroyed()) return;
                         if (selectedPermitUri != null) {
                             uploadBusinessPermit(createdUser);
                         } else {
@@ -341,6 +350,7 @@ public class RegisterActivity extends AppCompatActivity {
                         }
                     })
                     .addOnFailureListener(exception -> {
+                        if (isFinishing() || isDestroyed()) return;
                         setLoading(false);
                         Snackbar.make(binding.getRoot(),
                                 "Profile setup failed: " + exception.getMessage(),
@@ -368,6 +378,7 @@ public class RegisterActivity extends AppCompatActivity {
                         firestore.collection(AppConstants.COL_EMPLOYERS).document(uid)
                                 .update(updates)
                                 .addOnSuccessListener(unused -> {
+                                    if (isFinishing() || isDestroyed()) return;
                                     AuditLogger.log(
                                             uid,
                                             AppConstants.ROLE_EMPLOYER,
@@ -378,6 +389,7 @@ public class RegisterActivity extends AppCompatActivity {
                                     onRegistrationSuccess(createdUser);
                                 })
                                 .addOnFailureListener(exception -> {
+                                    if (isFinishing() || isDestroyed()) return;
                                     SnackbarHelper.showLong(binding.getRoot(),
                                             "Permit uploaded, but profile update failed. You can submit again under Verification.");
                                     onRegistrationSuccess(createdUser);
@@ -386,6 +398,7 @@ public class RegisterActivity extends AppCompatActivity {
 
                     @Override
                     public void onError(Exception exception) {
+                        if (isFinishing() || isDestroyed()) return;
                         SnackbarHelper.showLong(binding.getRoot(),
                                 "Permit upload skipped: " + exception.getMessage());
                         onRegistrationSuccess(createdUser);

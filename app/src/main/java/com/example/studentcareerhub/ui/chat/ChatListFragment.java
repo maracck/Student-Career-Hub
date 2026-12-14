@@ -23,9 +23,9 @@ import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.chip.Chip;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
-import com.google.firebase.firestore.Query;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +81,6 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
 
         listenerRegistration = FirestoreHelper.getInstance().conversationsCol()
                 .whereArrayContains("participants", uid)
-                .orderBy("lastTimestamp", Query.Direction.DESCENDING)
                 .addSnapshotListener((snapshots, e) -> {
                     if (binding == null || !isAdded()) return;
                     hasLoadedOnce = true;
@@ -96,12 +95,24 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
 
                     allConversations.clear();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
-                        Conversation conv = doc.toObject(Conversation.class);
+                        Conversation conv = FirestoreHelper.safeToObject(doc, Conversation.class);
                         if (conv != null) {
                             conv.conversationId = doc.getId();
                             allConversations.add(conv);
                         }
                     }
+                    Collections.sort(allConversations, (firstConversation, secondConversation) -> {
+                        if (firstConversation.lastTimestamp == null && secondConversation.lastTimestamp == null) {
+                            return 0;
+                        }
+                        if (firstConversation.lastTimestamp == null) {
+                            return 1;
+                        }
+                        if (secondConversation.lastTimestamp == null) {
+                            return -1;
+                        }
+                        return secondConversation.lastTimestamp.compareTo(firstConversation.lastTimestamp);
+                    });
 
                     if (isEmployer) {
                         rebuildJobFilterChips();
@@ -115,10 +126,12 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
     private void rebuildJobFilterChips() {
         if (binding == null || !isAdded()) return;
         Map<String, String> jobMap = new LinkedHashMap<>();
+        Map<String, Integer> jobCounts = new LinkedHashMap<>();
         for (Conversation conv : allConversations) {
             if (!TextUtils.isEmpty(conv.jobId)) {
                 String label = !TextUtils.isEmpty(conv.jobTitle) ? conv.jobTitle : "Job";
                 jobMap.putIfAbsent(conv.jobId, label);
+                jobCounts.put(conv.jobId, jobCounts.getOrDefault(conv.jobId, 0) + 1);
             }
         }
 
@@ -136,12 +149,13 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
             selectedJobFilter = FILTER_ALL;
         }
 
-        Chip allChip = createFilterChip("All", FILTER_ALL);
+        Chip allChip = createFilterChip("All (" + allConversations.size() + ")", FILTER_ALL);
         allChip.setChecked(FILTER_ALL.equals(selectedJobFilter));
         binding.cgJobFilters.addView(allChip);
 
         for (Map.Entry<String, String> entry : jobMap.entrySet()) {
-            Chip chip = createFilterChip(entry.getValue(), entry.getKey());
+            int count = jobCounts.getOrDefault(entry.getKey(), 0);
+            Chip chip = createFilterChip(entry.getValue() + " (" + count + ")", entry.getKey());
             chip.setChecked(entry.getKey().equals(selectedJobFilter));
             binding.cgJobFilters.addView(chip);
         }
@@ -176,7 +190,7 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
                 filtered.add(conv);
             }
         }
-        adapter.setConversations(filtered, uid);
+        adapter.setConversations(filtered, uid, isEmployer);
         boolean isEmpty = filtered.isEmpty();
         binding.tvEmpty.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
         binding.rvConversations.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
@@ -192,6 +206,9 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
         intent.putExtra(ChatActivity.EXTRA_CHAT_TITLE,
                 (otherName != null ? otherName : "Chat") +
                         (conversation.jobTitle != null ? " · " + conversation.jobTitle : ""));
+        if (!TextUtils.isEmpty(conversation.applicationId)) {
+            intent.putExtra(ChatActivity.EXTRA_APPLICATION_ID, conversation.applicationId);
+        }
         startActivity(intent);
     }
 

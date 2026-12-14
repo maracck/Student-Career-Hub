@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.studentcareerhub.R;
 import com.example.studentcareerhub.data.model.Message;
+import com.example.studentcareerhub.util.ChatSafetyHelper;
 import com.example.studentcareerhub.util.DateUtil;
 
 import java.text.SimpleDateFormat;
@@ -19,6 +20,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Adapter for displaying chat messages in {@link com.example.studentcareerhub.ui.chat.ChatActivity}
+ * and read-only admin report reviews. Supports fee-warning badges without edit/delete actions.
+ */
 public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.ViewHolder> {
 
     private static final int VIEW_TYPE_SENT = 0;
@@ -35,8 +40,8 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.ViewHold
 
     @Override
     public int getItemViewType(int position) {
-        Message msg = messages.get(position);
-        return (currentUid != null && currentUid.equals(msg.senderId))
+        Message message = messages.get(position);
+        return (currentUid != null && currentUid.equals(message.senderId))
                 ? VIEW_TYPE_SENT : VIEW_TYPE_RECEIVED;
     }
 
@@ -52,10 +57,9 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.ViewHold
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        Message msg = messages.get(position);
-        boolean isSent = currentUid != null && currentUid.equals(msg.senderId);
+        Message message = messages.get(position);
         Date prevDate = position > 0 ? messages.get(position - 1).timestamp : null;
-        holder.bind(msg, isSent, prevDate);
+        holder.bind(message, prevDate);
     }
 
     @Override
@@ -66,16 +70,18 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.ViewHold
     static class ViewHolder extends RecyclerView.ViewHolder {
         TextView tvDateSeparator;
         TextView tvMessageText;
+        TextView tvSafetyWarning;
         TextView tvTimestamp;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
             tvDateSeparator = itemView.findViewById(R.id.tvDateSeparator);
             tvMessageText = itemView.findViewById(R.id.tvMessageText);
+            tvSafetyWarning = itemView.findViewById(R.id.tvSafetyWarning);
             tvTimestamp = itemView.findViewById(R.id.tvTimestamp);
         }
 
-        void bind(Message message, boolean isSent, Date prevDate) {
+        void bind(Message message, Date prevDate) {
             if (tvDateSeparator != null) {
                 if (message.timestamp != null && (prevDate == null || !isSameDay(prevDate, message.timestamp))) {
                     tvDateSeparator.setText(formatDayHeader(message.timestamp));
@@ -86,13 +92,17 @@ public class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.ViewHold
             }
 
             tvMessageText.setText(message.text != null ? message.text : "");
+
+            if (tvSafetyWarning != null) {
+                boolean showWarning = message.warningFlagged
+                        || ChatSafetyHelper.containsFeeWarningKeyword(message.text);
+                tvSafetyWarning.setVisibility(showWarning ? View.VISIBLE : View.GONE);
+            }
+
             if (tvTimestamp != null && message.timestamp != null) {
-                String time = DateUtil.getShortTime(message.timestamp);
-                if (isSent) {
-                    tvTimestamp.setText(time + (message.read ? "  ✓✓" : "  ✓"));
-                } else {
-                    tvTimestamp.setText(time);
-                }
+                tvTimestamp.setText(DateUtil.getShortTime(message.timestamp));
+            } else if (tvTimestamp != null) {
+                tvTimestamp.setText("");
             }
         }
 

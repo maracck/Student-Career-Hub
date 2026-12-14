@@ -1,6 +1,7 @@
 package com.example.studentcareerhub.ui.employer;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -57,6 +58,15 @@ public class EmployerMainActivity extends AppCompatActivity {
         requestNotificationPermissionIfNeeded();
         binding.btnBannerVerifyEmail.setOnClickListener(view ->
                 EmailVerificationActivity.start(this, AppConstants.ROLE_EMPLOYER, true));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_PROFILE, false) && binding != null) {
+            binding.bottomNavEmployer.setSelectedItemId(R.id.nav_employer_profile);
+        }
     }
 
     @Override

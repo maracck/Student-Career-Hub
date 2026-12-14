@@ -37,6 +37,21 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/tvSafetyWarning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:maxWidth="260dp"
+            android:background="@color/warning_banner_bg"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:text="Safety Alert: Fee or deposit keywords detected. Never pay fees for a job."
+            android:textColor="@color/warning_banner_text"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/tvTimestamp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

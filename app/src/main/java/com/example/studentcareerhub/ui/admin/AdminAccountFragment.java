@@ -61,6 +61,7 @@ public class AdminAccountFragment extends Fragment {
     }
 
     private void loadAdminProfile() {
+        if (!isAdded() || binding == null) return;
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return;
         binding.tvAdminEmail.setText(user.getEmail() != null ? user.getEmail() : "");
@@ -71,7 +72,7 @@ public class AdminAccountFragment extends Fragment {
                 .document(user.getUid())
                 .get()
                 .addOnSuccessListener(doc -> {
-                    if (binding == null || !doc.exists()) return;
+                    if (!isAdded() || binding == null || !doc.exists()) return;
                     String name = doc.getString("name");
                     String email = doc.getString("email");
                     boolean mfaEnabled = Boolean.TRUE.equals(doc.getBoolean("mfaEnabled"));

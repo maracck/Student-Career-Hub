@@ -275,10 +275,10 @@ public class JobAdapter extends RecyclerView.Adapter<JobAdapter.ViewHolder> {
                 String employerId = job.employerId;
                 FirestoreHelper.getInstance().employersCol().document(employerId).get()
                         .addOnSuccessListener(doc -> {
-                            Employer employer = doc.toObject(Employer.class);
+                            Employer employer = FirestoreHelper.safeToObject(doc, Employer.class);
                             String name = employer != null ? employer.getEffectiveCompanyName() : "";
                             employerNameCache.put(employerId, name);
-                            if (!name.isEmpty() && employerId.equals(job.employerId)) {
+                            if (tvEmployer.isAttachedToWindow() && !name.isEmpty() && employerId.equals(job.employerId)) {
                                 job.employerName = name;
                                 tvEmployer.setText(name);
                                 tvEmployer.setVisibility(View.VISIBLE);

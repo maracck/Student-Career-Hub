@@ -104,11 +104,12 @@ public class NotificationsActivity extends AppCompatActivity {
                 .limit(100)
                 .get()
                 .addOnSuccessListener(query -> {
+                    if (isFinishing() || isDestroyed()) return;
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     allNotifications.clear();
                     for (DocumentSnapshot doc : query.getDocuments()) {
-                        Notification notification = doc.toObject(Notification.class);
+                        Notification notification = FirestoreHelper.safeToObject(doc, Notification.class);
                         if (notification != null) {
                             notification.notificationId = doc.getId();
                             allNotifications.add(notification);
@@ -124,6 +125,7 @@ public class NotificationsActivity extends AppCompatActivity {
                     applyFilter();
                 })
                 .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
                     binding.rvNotifications.setVisibility(View.GONE);
@@ -367,7 +369,10 @@ public class NotificationsActivity extends AppCompatActivity {
                         new ConversationHelper.OnConversationReadyCallback() {
                             @Override
                             public void onReady(String conversationId) {
-                                sheet.dismiss();
+                                if (isFinishing() || isDestroyed()) return;
+                                if (sheet.isShowing()) {
+                                    sheet.dismiss();
+                                }
                                 Intent chatIntent = new Intent(NotificationsActivity.this, ChatActivity.class);
                                 chatIntent.putExtra(ChatActivity.EXTRA_CONVERSATION_ID, conversationId);
                                 chatIntent.putExtra(ChatActivity.EXTRA_CHAT_TITLE,
@@ -377,6 +382,7 @@ public class NotificationsActivity extends AppCompatActivity {
 
                             @Override
                             public void onError(Exception e) {
+                                if (isFinishing() || isDestroyed()) return;
                                 btnMessage.setEnabled(true);
                                 SnackbarHelper.show(binding.getRoot(), "Could not open conversation.");
                             }
@@ -391,7 +397,8 @@ public class NotificationsActivity extends AppCompatActivity {
                 && (TextUtils.isEmpty(businessName) || (!isVerified && TextUtils.isEmpty(location)))) {
             FirestoreHelper.getInstance().employerDoc(employerId).get()
                     .addOnSuccessListener(doc -> {
-                        Employer employer = doc.toObject(Employer.class);
+                        if (isFinishing() || isDestroyed() || !sheet.isShowing()) return;
+                        Employer employer = FirestoreHelper.safeToObject(doc, Employer.class);
                         if (employer == null) return;
                         String display = formatEmployerDisplay(
                                 !TextUtils.isEmpty(businessName) ? businessName : employer.getEffectiveCompanyName(),
@@ -466,12 +473,14 @@ public class NotificationsActivity extends AppCompatActivity {
                 .whereEqualTo("read", false)
                 .get()
                 .addOnSuccessListener(query -> {
+                    if (isFinishing() || isDestroyed()) return;
                     com.google.firebase.firestore.WriteBatch batch =
                             FirestoreHelper.getInstance().getDb().batch();
                     for (DocumentSnapshot doc : query.getDocuments()) {
                         batch.update(doc.getReference(), "read", true);
                     }
                     batch.commit().addOnSuccessListener(v -> {
+                        if (isFinishing() || isDestroyed()) return;
                         for (Notification notification : allNotifications) {
                             notification.read = true;
                         }

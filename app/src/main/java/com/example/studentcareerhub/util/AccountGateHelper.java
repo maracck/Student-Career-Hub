@@ -129,13 +129,17 @@ public final class AccountGateHelper {
                     }
                     if (currentUser.isEmailVerified()) {
                         currentUser.getIdToken(true)
-                                .addOnCompleteListener(tokenTask ->
-                                        fetchUserAndRoute(
-                                                activity,
-                                                currentUser,
-                                                allowUnverifiedBrowse,
-                                                openProfileOnDashboard,
-                                                onErrorFallback));
+                                .addOnCompleteListener(tokenTask -> {
+                                    if (activity.isFinishing() || activity.isDestroyed()) {
+                                        return;
+                                    }
+                                    fetchUserAndRoute(
+                                            activity,
+                                            currentUser,
+                                            allowUnverifiedBrowse,
+                                            openProfileOnDashboard,
+                                            onErrorFallback);
+                                });
                     } else {
                         fetchUserAndRoute(
                                 activity,
@@ -162,7 +166,7 @@ public final class AccountGateHelper {
                         launchClearingTask(activity, new Intent(activity, RegisterActivity.class));
                         return;
                     }
-                    User userAccount = snapshot.toObject(User.class);
+                    User userAccount = FirestoreHelper.safeToObject(snapshot, User.class);
                     if (userAccount == null) {
                         launchClearingTask(activity, new Intent(activity, RegisterActivity.class));
                         return;
@@ -277,6 +281,21 @@ public final class AccountGateHelper {
             launchClearingTask(activity, new Intent(activity, LoginActivity.class));
             return;
         }
+        if (!firebaseUser.isEmailVerified()) {
+            EmailVerificationHelper.reloadAndRefreshToken(
+                    activity,
+                    expectedRole,
+                    new EmailVerificationHelper.VerificationCallback() {
+                        @Override
+                        public void onVerified() {}
+
+                        @Override
+                        public void onNotVerified() {}
+
+                        @Override
+                        public void onError(@NonNull Exception exception) {}
+                    });
+        }
         FirestoreHelper.getInstance().userDoc(firebaseUser.getUid()).get()
                 .addOnSuccessListener(snapshot -> {
                     if (activity.isFinishing() || activity.isDestroyed()) {
@@ -287,7 +306,7 @@ public final class AccountGateHelper {
                         activity.finish();
                         return;
                     }
-                    User userAccount = snapshot.toObject(User.class);
+                    User userAccount = FirestoreHelper.safeToObject(snapshot, User.class);
                     if (userAccount == null || !expectedRole.equals(userAccount.role)) {
                         AuthHelper.signOut(activity);
                         activity.finish();

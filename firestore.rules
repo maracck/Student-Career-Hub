@@ -193,23 +193,58 @@ service cloud.firestore {
 
       match /statusHistory/{entryId} {
         allow read: if isSignedIn() && (
-          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
-          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
-          || isAdmin()
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/applications/$(appId))
+            && (
+              get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+              || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+            )
+          )
         );
         allow create: if isSignedIn() && (
-          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
-          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
-          || isAdmin()
+          isAdmin()
+          || (
+            existsAfter(/databases/$(database)/documents/applications/$(appId))
+            && (
+              getAfter(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+              || getAfter(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+            )
+          )
         );
         allow update, delete: if isAdmin();
       }
 
       match /interviews/{interviewId} {
-        allow read, write: if isSignedIn() && (
-          get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
-          || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
-          || isAdmin()
+        allow read: if isSignedIn() && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/applications/$(appId))
+            && (
+              get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+              || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+            )
+          )
+        );
+        allow create, update: if isSignedIn() && (
+          isAdmin()
+          || (
+            existsAfter(/databases/$(database)/documents/applications/$(appId))
+            && (
+              getAfter(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+              || getAfter(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+            )
+          )
+        );
+        allow delete: if isSignedIn() && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/applications/$(appId))
+            && (
+              get(/databases/$(database)/documents/applications/$(appId)).data.studentId == request.auth.uid
+              || get(/databases/$(database)/documents/applications/$(appId)).data.employerId == request.auth.uid
+            )
+          )
         );
       }
     }
@@ -234,13 +269,17 @@ service cloud.firestore {
 
       match /messages/{msgId} {
         allow read: if isSignedIn() && (
-          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants
-          || isAdmin()
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/conversations/$(convId))
+            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants
+          )
         );
         allow create: if isAdmin() || (
           isEmailVerified()
           && request.resource.data.senderId == request.auth.uid
-          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants
+          && existsAfter(/databases/$(database)/documents/conversations/$(convId))
+          && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(convId)).data.participants
         );
         allow update, delete: if false;
       }
@@ -260,9 +299,19 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /messages/{msgId} {
-        allow read, create: if isSignedIn() && (
-          get(/databases/$(database)/documents/problems/$(problemId)).data.reporterId == request.auth.uid
-          || isAdmin()
+        allow read: if isSignedIn() && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/problems/$(problemId))
+            && get(/databases/$(database)/documents/problems/$(problemId)).data.reporterId == request.auth.uid
+          )
+        );
+        allow create: if isSignedIn() && (
+          isAdmin()
+          || (
+            existsAfter(/databases/$(database)/documents/problems/$(problemId))
+            && getAfter(/databases/$(database)/documents/problems/$(problemId)).data.reporterId == request.auth.uid
+          )
         );
         allow update, delete: if false;
       }

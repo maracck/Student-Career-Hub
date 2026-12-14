@@ -103,6 +103,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
                 .document(inviteCode)
                 .get()
                 .addOnSuccessListener(inviteDoc -> {
+                    if (isFinishing() || isDestroyed()) return;
                     boolean isActive = inviteDoc.exists()
                             && Boolean.TRUE.equals(inviteDoc.getBoolean("active"));
                     if (!isActive) {
@@ -114,6 +115,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
                     createAuthAccount(name, email, password, inviteCode, reusable);
                 })
                 .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(
                             binding.getRoot(),
@@ -125,6 +127,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
             String name, String email, String password, String inviteCode, boolean reusable) {
         mAuth.createUserWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (authResult.getUser() == null) {
                         setLoading(false);
                         SnackbarHelper.show(binding.getRoot(), "Failed to create account.");
@@ -137,6 +140,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
                     saveAdminUserDocument(uid, name, email, inviteCode, reusable);
                 })
                 .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(
                             binding.getRoot(), "Registration failed: " + e.getMessage());
@@ -162,6 +166,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
                 .document(uid)
                 .set(userDoc)
                 .addOnSuccessListener(unused -> {
+                    if (isFinishing() || isDestroyed()) return;
                     AuditLogger.log(
                             uid,
                             AppConstants.ROLE_ADMIN,
@@ -175,6 +180,7 @@ public class AdminRegisterActivity extends AppCompatActivity {
                     onAdminRegistered();
                 })
                 .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false);
                     SnackbarHelper.showLong(
                             binding.getRoot(), "Failed to save admin profile: " + e.getMessage());

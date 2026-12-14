@@ -124,7 +124,7 @@ public class HelpActivity extends AppCompatActivity {
         firestoreHelper.userDoc(currentUserId).get()
                 .addOnSuccessListener(snapshot -> {
                     if (isFinishing() || isDestroyed() || !snapshot.exists()) return;
-                    User user = snapshot.toObject(User.class);
+                    User user = FirestoreHelper.safeToObject(snapshot, User.class);
                     if (user == null) return;
                     currentUserRole = !TextUtils.isEmpty(user.role)
                             ? user.role

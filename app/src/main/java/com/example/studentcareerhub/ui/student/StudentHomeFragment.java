@@ -111,7 +111,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
         FirestoreHelper.getInstance().userDoc(uid).get()
                 .addOnSuccessListener(doc -> {
                     if (!isAdded() || binding == null) return;
-                    User user = doc.toObject(User.class);
+                    User user = FirestoreHelper.safeToObject(doc, User.class);
                     if (user != null && user.name != null && !user.name.trim().isEmpty()) {
                         binding.tvGreeting.setText("Hello, " + user.name.trim() + "!");
                     }
@@ -130,7 +130,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                     int pendingCount = 0;
                     int interviewCount = 0;
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Application app = doc.toObject(Application.class);
+                        Application app = FirestoreHelper.safeToObject(doc, Application.class);
                         if (app == null || app.status == null) continue;
                         if (AppConstants.STATUS_PENDING.equals(app.status)
                                 || AppConstants.STATUS_UNDER_REVIEW.equals(app.status)) {
@@ -158,6 +158,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
     }
 
     private void loadRecentJobs() {
+        if (!isAdded() || binding == null) return;
         if (!hasLoadedOnce) {
             com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvRecentJobs, 3);
         } else {
@@ -177,7 +178,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
                     allOpenJobs.clear();
                     Date now = new Date();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Job job = doc.toObject(Job.class);
+                        Job job = FirestoreHelper.safeToObject(doc, Job.class);
                         if (job != null) {
                             job.jobId = doc.getId();
                             if (!MatchingUtil.isJobOpenForStudents(job, now)) {
@@ -207,7 +208,7 @@ public class StudentHomeFragment extends Fragment implements JobAdapter.OnJobCli
     }
 
     private void rankAndDisplayJobs() {
-        if (binding == null) return;
+        if (!isAdded() || binding == null) return;
         Date now = new Date();
         List<Job> rankedJobs = new ArrayList<>(allOpenJobs);
         matchResultsByJobId.clear();

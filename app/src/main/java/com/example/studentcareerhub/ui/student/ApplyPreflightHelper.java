@@ -8,6 +8,7 @@ import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Job;
 import com.example.studentcareerhub.data.model.Student;
 import com.example.studentcareerhub.service.ApplicationStatusRules;
+import com.example.studentcareerhub.service.schedule.MinorSafeguardChecker;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -215,9 +216,8 @@ public final class ApplyPreflightHelper {
                     "Please add your birth date in My Data & Privacy before applying.");
         }
 
-        Date effectiveDate = (job != null && job.startDate != null)
-                ? job.startDate
-                : (referenceTime != null ? referenceTime : new Date());
+        Date effectiveDate = MinorSafeguardChecker.effectiveAgeDate(
+                job != null ? job.startDate : null, referenceTime);
         int ageOnStart = computeAgeOnDate(student.birthDate, effectiveDate);
 
         if (ageOnStart < AppConstants.MINIMUM_WORKING_AGE) {

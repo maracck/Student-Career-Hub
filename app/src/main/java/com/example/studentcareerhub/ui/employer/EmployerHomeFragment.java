@@ -5,10 +5,10 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
@@ -18,9 +18,14 @@ import com.example.studentcareerhub.data.model.Application;
 import com.example.studentcareerhub.data.model.Job;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
 import com.example.studentcareerhub.databinding.FragmentEmployerHomeBinding;
+import com.example.studentcareerhub.service.ApplicationService;
 import com.example.studentcareerhub.ui.adapter.EmployerJobAdapter;
+import com.example.studentcareerhub.util.AuditLogger;
+import com.example.studentcareerhub.util.SkeletonHelper;
+import com.example.studentcareerhub.util.SnackbarHelper;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,11 +34,13 @@ import java.util.Map;
 
 public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter.OnEmployerJobListener {
 
-    private static final String EXTRA_JOB_ID = "extra_job_id";
+    private static final String AUDIT_JOB_PAUSED = "JOB_PAUSED";
+    private static final String AUDIT_JOB_RESUMED = "JOB_RESUMED";
 
     private FragmentEmployerHomeBinding binding;
     private EmployerJobAdapter adapter;
     private int pendingQueries = 0;
+    private boolean hasLoadedOnce = false;
 
     @Nullable
     @Override
@@ -62,44 +69,43 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
         loadDashboardData();
     }
 
-    private boolean hasLoadedOnce = false;
-
     private void loadDashboardData() {
-        String uid = FirestoreHelper.getInstance().getCurrentUid();
-        if (uid == null || binding == null) return;
+        String employerUid = FirestoreHelper.getInstance().getCurrentUid();
+        if (employerUid == null || binding == null) return;
 
         if (!hasLoadedOnce) {
-            com.example.studentcareerhub.util.SkeletonHelper.show(binding.rvEmployerJobs, 3);
+            SkeletonHelper.show(binding.rvEmployerJobs, 3);
         } else {
             binding.progressBar.setVisibility(View.VISIBLE);
         }
         pendingQueries = 2;
 
         FirestoreHelper.getInstance().jobsCol()
-                .whereEqualTo("employerId", uid)
+                .whereEqualTo("employerId", employerUid)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null || !isAdded()) return;
                     List<Job> jobs = new ArrayList<>();
                     int activeCount = 0;
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Job job = doc.toObject(Job.class);
+                        Job job = FirestoreHelper.safeToObject(doc, Job.class);
                         if (job != null) {
+                            job.jobId = doc.getId();
                             jobs.add(job);
-                            if (!AppConstants.JOB_CLOSED.equals(job.status)) {
+                            if (AppConstants.JOB_STATE_ACTIVE.equals(JobPostingRules.resolveJobState(job))) {
                                 activeCount++;
                             }
                         }
                     }
-                    jobs.sort((a, b) -> {
-                        if (a.createdAt == null && b.createdAt == null) return 0;
-                        if (a.createdAt == null) return 1;
-                        if (b.createdAt == null) return -1;
-                        return b.createdAt.compareTo(a.createdAt);
+                    jobs.sort((firstJob, secondJob) -> {
+                        if (firstJob.createdAt == null && secondJob.createdAt == null) return 0;
+                        if (firstJob.createdAt == null) return 1;
+                        if (secondJob.createdAt == null) return -1;
+                        return secondJob.createdAt.compareTo(firstJob.createdAt);
                     });
 
                     hasLoadedOnce = true;
-                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvEmployerJobs);
+                    SkeletonHelper.hide(binding.rvEmployerJobs);
                     binding.tvStatActiveJobs.setText(String.valueOf(activeCount));
                     adapter.setJobs(jobs);
 
@@ -108,17 +114,16 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
                     binding.rvEmployerJobs.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
                     onQueryFinished();
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     if (binding == null || !isAdded()) return;
                     hasLoadedOnce = true;
-                    com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvEmployerJobs);
-                    com.example.studentcareerhub.util.SnackbarHelper.show(
-                            binding.getRoot(), getString(R.string.error_generic));
+                    SkeletonHelper.hide(binding.rvEmployerJobs);
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                     onQueryFinished();
                 });
 
         FirestoreHelper.getInstance().applicationsCol()
-                .whereEqualTo("employerId", uid)
+                .whereEqualTo("employerId", employerUid)
                 .get()
                 .addOnSuccessListener(querySnapshot -> {
                     if (binding == null || !isAdded()) return;
@@ -127,15 +132,15 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
                     Map<String, Integer> countsByJob = new HashMap<>();
 
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Application app = doc.toObject(Application.class);
-                        if (app != null) {
+                        Application application = FirestoreHelper.safeToObject(doc, Application.class);
+                        if (application != null) {
                             totalApplicants++;
-                            if (AppConstants.STATUS_PENDING.equals(app.status)) {
+                            if (AppConstants.STATUS_PENDING.equals(application.status)) {
                                 pendingReviews++;
                             }
-                            if (app.jobId != null) {
-                                Integer current = countsByJob.get(app.jobId);
-                                countsByJob.put(app.jobId, (current != null ? current : 0) + 1);
+                            if (application.jobId != null) {
+                                Integer currentCount = countsByJob.get(application.jobId);
+                                countsByJob.put(application.jobId, (currentCount != null ? currentCount : 0) + 1);
                             }
                         }
                     }
@@ -145,7 +150,7 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
                     adapter.setApplicantCounts(countsByJob);
                     onQueryFinished();
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     if (binding == null || !isAdded()) return;
                     onQueryFinished();
                 });
@@ -161,11 +166,10 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
 
     @Override
     public void onJobClick(Job job) {
-        // Tap → view applicants
         if (job == null || job.jobId == null || !isAdded()) return;
-        Intent intent = new Intent(requireContext(), com.example.studentcareerhub.ui.employer.ApplicantsActivity.class);
-        intent.putExtra(com.example.studentcareerhub.ui.employer.ApplicantsActivity.EXTRA_JOB_ID, job.jobId);
-        intent.putExtra(com.example.studentcareerhub.ui.employer.ApplicantsActivity.EXTRA_JOB_TITLE, job.title);
+        Intent intent = new Intent(requireContext(), ApplicantsActivity.class);
+        intent.putExtra(ApplicantsActivity.EXTRA_JOB_ID, job.jobId);
+        intent.putExtra(ApplicantsActivity.EXTRA_JOB_TITLE, job.title);
         startActivity(intent);
     }
 
@@ -173,49 +177,109 @@ public class EmployerHomeFragment extends Fragment implements EmployerJobAdapter
     public void onEditClick(Job job) {
         if (job == null || job.jobId == null || !isAdded()) return;
         Intent intent = new Intent(requireContext(), EditJobActivity.class);
-        intent.putExtra(EXTRA_JOB_ID, job.jobId);
+        intent.putExtra(EditJobActivity.EXTRA_JOB_ID, job.jobId);
         startActivity(intent);
     }
 
     @Override
-    public void onCloseClick(Job job) {
+    public void onPauseClick(Job job) {
         if (job == null || job.jobId == null || !isAdded()) return;
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.close_job)
-                .setMessage(R.string.close_job_confirm)
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Pause Job Posting")
+                .setMessage("Pause \"" + safeTitle(job) + "\"? Students won't be able to see or apply to it until you resume.")
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.close, (d, which) -> updateJobStatus(job, AppConstants.JOB_CLOSED, R.string.job_closed))
+                .setPositiveButton("Pause", (dialog, which) ->
+                        transitionLiveJobState(job, AppConstants.JOB_STATE_PAUSED, AUDIT_JOB_PAUSED, "Job paused"))
                 .show();
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                .setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.error));
     }
 
     @Override
-    public void onReopenClick(Job job) {
+    public void onResumeClick(Job job) {
         if (job == null || job.jobId == null || !isAdded()) return;
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Reopen Job")
-                .setMessage("Reopen \"" + (job.title != null ? job.title : "this job") + "\" so students can apply again?")
+                .setTitle("Resume Job Posting")
+                .setMessage("Resume \"" + safeTitle(job) + "\" so students can view and apply again?")
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton("Reopen", (d, which) -> updateJobStatus(job, AppConstants.JOB_ACTIVE, R.string.job_updated))
+                .setPositiveButton("Resume", (dialog, which) ->
+                        transitionLiveJobState(job, AppConstants.JOB_STATE_ACTIVE, AUDIT_JOB_RESUMED, "Job resumed"))
                 .show();
     }
 
-    private void updateJobStatus(Job job, String status, int messageResId) {
-        if (job.jobId == null) return;
-        FirestoreHelper.getInstance().jobDoc(job.jobId)
-                .update("status", status)
+    @Override
+    public void onCloseHiringClick(Job job) {
+        if (job == null || job.jobId == null || !isAdded()) return;
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Close Hiring")
+                .setMessage("Closing hiring stops new applications, rescinds open offers, and closes open pre-offer applications. Confirmed hired/active students are not affected.")
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton("Close hiring", (dialogInterface, which) -> closeHiringForJob(job))
+                .show();
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setTextColor(ContextCompat.getColor(requireContext(), R.color.error));
+    }
+
+    private void transitionLiveJobState(
+            @NonNull Job job,
+            @NonNull String targetState,
+            @NonNull String auditAction,
+            @NonNull String successMessage) {
+        if (job.jobId == null || binding == null) return;
+        String employerUid = FirestoreHelper.getInstance().getCurrentUid();
+        binding.progressBar.setVisibility(View.VISIBLE);
+
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("jobState", targetState);
+        updates.put("status", targetState);
+
+        WriteBatch batch = FirestoreHelper.getInstance().getDb().batch();
+        batch.update(FirestoreHelper.getInstance().jobDoc(job.jobId), updates);
+        AuditLogger.addToBatch(
+                batch,
+                employerUid,
+                AppConstants.ROLE_EMPLOYER,
+                auditAction,
+                "JOB",
+                job.jobId,
+                successMessage + ": " + safeTitle(job));
+
+        batch.commit()
                 .addOnSuccessListener(unused -> {
                     if (!isAdded() || binding == null) return;
-                    com.example.studentcareerhub.util.SnackbarHelper.show(
-                            binding.getRoot(), getString(messageResId));
+                    binding.progressBar.setVisibility(View.GONE);
+                    SnackbarHelper.show(binding.getRoot(), successMessage);
                     loadDashboardData();
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     if (!isAdded() || binding == null) return;
-                    com.example.studentcareerhub.util.SnackbarHelper.show(
-                            binding.getRoot(), getString(R.string.error_generic));
+                    binding.progressBar.setVisibility(View.GONE);
+                    SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                 });
+    }
+
+    private void closeHiringForJob(@NonNull Job job) {
+        if (job.jobId == null || binding == null) return;
+        binding.progressBar.setVisibility(View.VISIBLE);
+        ApplicationService.getInstance().closeHiring(job.jobId, new ApplicationService.StatusChangeCallback() {
+            @Override
+            public void onSuccess() {
+                if (!isAdded() || binding == null) return;
+                binding.progressBar.setVisibility(View.GONE);
+                SnackbarHelper.show(binding.getRoot(), "Hiring closed for " + safeTitle(job));
+                loadDashboardData();
+            }
+
+            @Override
+            public void onError(@NonNull Exception exception) {
+                if (!isAdded() || binding == null) return;
+                binding.progressBar.setVisibility(View.GONE);
+                SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
+            }
+        });
+    }
+
+    @NonNull
+    private static String safeTitle(@NonNull Job job) {
+        return job.title != null && !job.title.trim().isEmpty() ? job.title.trim() : "this job";
     }
 
     @Override

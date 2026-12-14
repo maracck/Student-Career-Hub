@@ -1,5 +1,6 @@
 package com.example.studentcareerhub.util;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.view.MenuItem;
@@ -38,6 +39,10 @@ public final class NotificationBellHelper {
                 .whereEqualTo("userId", uid)
                 .whereEqualTo("read", false)
                 .addSnapshotListener((snapshots, e) -> {
+                    if (context instanceof Activity) {
+                        Activity activity = (Activity) context;
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                    }
                     if (e != null || snapshots == null) return;
                     int count = snapshots.size();
                     if (count > 0) {

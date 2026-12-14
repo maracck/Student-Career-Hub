@@ -66,13 +66,16 @@ public class AdminVerificationsFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         employerAdapter = new AdminEmployerAdapter(employer -> {
+            if (!isAdded()) return;
             Intent intent = new Intent(requireContext(), AdminVerificationDetailActivity.class);
             intent.putExtra(AdminVerificationDetailActivity.EXTRA_EMPLOYER_ID, employer.uid);
             startActivity(intent);
         });
 
-        studentAdapter = new AdminStudentVerificationAdapter(item ->
-                AdminStudentVerificationDetailActivity.start(requireContext(), item.student.uid));
+        studentAdapter = new AdminStudentVerificationAdapter(item -> {
+            if (!isAdded()) return;
+            AdminStudentVerificationDetailActivity.start(requireContext(), item.student.uid);
+        });
 
         binding.rvEmployers.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvEmployers.setAdapter(studentAdapter);
@@ -154,6 +157,7 @@ public class AdminVerificationsFragment extends Fragment {
     }
 
     private void loadVerifications() {
+        if (!isAdded() || binding == null) return;
         binding.swipeRefresh.setRefreshing(true);
         FirestoreHelper firestoreHelper = FirestoreHelper.getInstance();
         Task<QuerySnapshot> usersTask = firestoreHelper.usersCol().get();
@@ -162,13 +166,13 @@ public class AdminVerificationsFragment extends Fragment {
 
         Tasks.whenAllComplete(usersTask, studentsTask, employersTask)
                 .addOnSuccessListener(tasks -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
 
                     Map<String, User> usersByUid = new HashMap<>();
                     if (usersTask.isSuccessful() && usersTask.getResult() != null) {
                         for (DocumentSnapshot doc : usersTask.getResult().getDocuments()) {
-                            User user = doc.toObject(User.class);
+                            User user = FirestoreHelper.safeToObject(doc, User.class);
                             if (user != null) {
                                 user.uid = doc.getId();
                                 usersByUid.put(user.uid, user);
@@ -179,7 +183,7 @@ public class AdminVerificationsFragment extends Fragment {
                     allStudents.clear();
                     if (studentsTask.isSuccessful() && studentsTask.getResult() != null) {
                         for (DocumentSnapshot doc : studentsTask.getResult().getDocuments()) {
-                            Student student = doc.toObject(Student.class);
+                            Student student = FirestoreHelper.safeToObject(doc, Student.class);
                             if (student == null) continue;
                             student.uid = doc.getId();
                             allStudents.add(new AdminStudentVerificationAdapter.StudentVerificationItem(
@@ -198,7 +202,7 @@ public class AdminVerificationsFragment extends Fragment {
                     allEmployers.clear();
                     if (employersTask.isSuccessful() && employersTask.getResult() != null) {
                         for (DocumentSnapshot doc : employersTask.getResult().getDocuments()) {
-                            Employer employer = doc.toObject(Employer.class);
+                            Employer employer = FirestoreHelper.safeToObject(doc, Employer.class);
                             if (employer == null) continue;
                             employer.uid = doc.getId();
                             allEmployers.add(employer);
@@ -214,7 +218,7 @@ public class AdminVerificationsFragment extends Fragment {
                     applyFilters();
                 })
                 .addOnFailureListener(e -> {
-                    if (binding == null) return;
+                    if (!isAdded() || binding == null) return;
                     binding.swipeRefresh.setRefreshing(false);
                     SnackbarHelper.show(binding.getRoot(), "Failed to load verification queues.");
                 });

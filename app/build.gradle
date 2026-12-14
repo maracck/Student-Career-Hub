@@ -91,6 +91,9 @@ dependencies {
     implementation libs.lifecycle.viewmodel
     implementation libs.lifecycle.livedata
 
+    // WorkManager (local interview reminders)
+    implementation libs.work.runtime
+
     // Glide (Image Loading)
     implementation libs.glide
     annotationProcessor libs.glide.compiler

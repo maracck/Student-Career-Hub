@@ -326,7 +326,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                 .addOnSuccessListener(doc -> {
                     if (isFinishing() || isDestroyed())
                         return;
-                    User user = doc.toObject(User.class);
+                    User user = FirestoreHelper.safeToObject(doc, User.class);
                     if (user != null) {
                         if (user.name != null && !user.name.trim().isEmpty()) {
                             studentName = user.name.trim();
@@ -347,7 +347,7 @@ public class StudentProfileViewActivity extends AppCompatActivity {
                 .addOnSuccessListener(doc -> {
                     if (isFinishing() || isDestroyed())
                         return;
-                    Student student = doc.toObject(Student.class);
+                    Student student = FirestoreHelper.safeToObject(doc, Student.class);
                     if (student == null) {
                         SnackbarHelper.show(this, "Profile not found.");
                         return;

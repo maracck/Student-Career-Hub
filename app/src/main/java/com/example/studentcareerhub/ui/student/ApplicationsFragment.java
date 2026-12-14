@@ -102,7 +102,7 @@ public class ApplicationsFragment extends Fragment implements ApplicationAdapter
                     binding.swipeRefresh.setRefreshing(false);
                     allApplications.clear();
                     for (DocumentSnapshot doc : querySnapshot.getDocuments()) {
-                        Application application = doc.toObject(Application.class);
+                        Application application = FirestoreHelper.safeToObject(doc, Application.class);
                         if (application != null) {
                             application.applicationId = doc.getId();
                             ApplicationService.getInstance().expireOfferIfPast(application);

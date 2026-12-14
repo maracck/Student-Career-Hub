@@ -1,14 +1,18 @@
 package com.example.studentcareerhub.ui.employer;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Toast;
+import android.widget.ArrayAdapter;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -18,6 +22,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.example.studentcareerhub.R;
+import com.example.studentcareerhub.data.AppConstants;
 import com.example.studentcareerhub.data.model.Employer;
 import com.example.studentcareerhub.data.model.User;
 import com.example.studentcareerhub.data.remote.FirestoreHelper;
@@ -87,7 +92,7 @@ public class EmployerProfileFragment extends Fragment {
     private void setupUnsavedChangesGuard() {
         requireActivity().getOnBackPressedDispatcher().addCallback(
                 getViewLifecycleOwner(),
-                new androidx.activity.OnBackPressedCallback(true) {
+                new OnBackPressedCallback(true) {
                     @Override
                     public void handleOnBackPressed() {
                         if (binding != null && binding.layoutSaveBar.getVisibility() == View.VISIBLE) {
@@ -95,7 +100,7 @@ public class EmployerProfileFragment extends Fragment {
                                     .setTitle("Unsaved Changes")
                                     .setMessage("You have unsaved profile changes. Discard them?")
                                     .setNegativeButton("Stay", null)
-                                    .setPositiveButton("Discard", (d, w) -> {
+                                    .setPositiveButton("Discard", (dialog, which) -> {
                                         binding.layoutSaveBar.setVisibility(View.GONE);
                                         setEnabled(false);
                                         requireActivity().getOnBackPressedDispatcher().onBackPressed();
@@ -110,41 +115,44 @@ public class EmployerProfileFragment extends Fragment {
     }
 
     private void setupRoleDropdown() {
-        android.widget.ArrayAdapter<String> roleAdapter = new android.widget.ArrayAdapter<>(
+        ArrayAdapter<String> roleAdapter = new ArrayAdapter<>(
                 requireContext(),
                 android.R.layout.simple_dropdown_item_1line,
-                com.example.studentcareerhub.data.AppConstants.EMPLOYER_ROLES
+                AppConstants.EMPLOYER_ROLES
         );
         binding.actvContactPersonRole.setAdapter(roleAdapter);
     }
 
     private void setupListeners() {
-        binding.btnChangeLogo.setOnClickListener(v -> logoPickerLauncher.launch(
+        binding.btnChangeLogo.setOnClickListener(view -> logoPickerLauncher.launch(
                 new PickVisualMediaRequest.Builder()
                         .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                         .build()));
 
-        binding.btnRowVerification.setOnClickListener(v ->
+        binding.btnPreviewPublicProfile.setOnClickListener(view ->
+                EmployerPublicProfileActivity.start(requireContext(), currentUid));
+
+        binding.btnRowVerification.setOnClickListener(view ->
                 VerificationSubmissionActivity.start(requireContext()));
-        binding.btnRowMyData.setOnClickListener(v ->
+        binding.btnRowMyData.setOnClickListener(view ->
                 MyDataActivity.start(requireContext()));
-        binding.btnRowHelp.setOnClickListener(v ->
+        binding.btnRowHelp.setOnClickListener(view ->
                 HelpActivity.start(requireContext()));
 
-        binding.btnEditPersonal.setOnClickListener(v -> {
+        binding.btnEditPersonal.setOnClickListener(view -> {
             personalEditing = !personalEditing;
             applyPersonalEditState();
         });
 
-        binding.btnEditBusiness.setOnClickListener(v -> {
+        binding.btnEditBusiness.setOnClickListener(view -> {
             businessEditing = !businessEditing;
             applyBusinessEditState();
         });
 
-        android.text.TextWatcher dirtyWatcher = new android.text.TextWatcher() {
+        TextWatcher dirtyWatcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(android.text.Editable s) {
+            @Override public void afterTextChanged(Editable s) {
                 if (!isPopulating && binding != null) {
                     binding.layoutSaveBar.setVisibility(View.VISIBLE);
                 }
@@ -157,12 +165,15 @@ public class EmployerProfileFragment extends Fragment {
             }
         });
         binding.etBusinessName.addTextChangedListener(dirtyWatcher);
-        binding.etAddress.addTextChangedListener(dirtyWatcher);
+        binding.etAddressStreet.addTextChangedListener(dirtyWatcher);
+        binding.etAddressBarangay.addTextChangedListener(dirtyWatcher);
+        binding.etAddressCity.addTextChangedListener(dirtyWatcher);
+        binding.etAddressProvince.addTextChangedListener(dirtyWatcher);
         binding.etContactNumber.addTextChangedListener(dirtyWatcher);
+        binding.etCompanyDescription.addTextChangedListener(dirtyWatcher);
 
-        binding.btnSaveProfile.setOnClickListener(v -> saveProfile());
-
-        binding.btnLogout.setOnClickListener(v -> showLogoutConfirmation());
+        binding.btnSaveProfile.setOnClickListener(view -> saveProfile());
+        binding.btnLogout.setOnClickListener(view -> showLogoutConfirmation());
     }
 
     private void applyPersonalEditState() {
@@ -185,10 +196,18 @@ public class EmployerProfileFragment extends Fragment {
         if (binding == null) return;
         binding.etBusinessName.setEnabled(businessEditing);
         binding.tilBusinessName.setEnabled(businessEditing);
-        binding.etAddress.setEnabled(businessEditing);
-        binding.tilAddress.setEnabled(businessEditing);
+        binding.etAddressStreet.setEnabled(businessEditing);
+        binding.tilAddressStreet.setEnabled(businessEditing);
+        binding.etAddressBarangay.setEnabled(businessEditing);
+        binding.tilAddressBarangay.setEnabled(businessEditing);
+        binding.etAddressCity.setEnabled(businessEditing);
+        binding.tilAddressCity.setEnabled(businessEditing);
+        binding.etAddressProvince.setEnabled(businessEditing);
+        binding.tilAddressProvince.setEnabled(businessEditing);
         binding.etContactNumber.setEnabled(businessEditing);
         binding.tilContactNumber.setEnabled(businessEditing);
+        binding.etCompanyDescription.setEnabled(businessEditing);
+        binding.tilCompanyDescription.setEnabled(businessEditing);
         binding.btnEditBusiness.setText(businessEditing ? "Done" : "Edit");
     }
 
@@ -218,50 +237,80 @@ public class EmployerProfileFragment extends Fragment {
                         if (!TextUtils.isEmpty(employer.contactPersonRole)) {
                             binding.actvContactPersonRole.setText(employer.contactPersonRole, false);
                         }
-                        if (!TextUtils.isEmpty(employer.businessName)) {
-                            binding.etBusinessName.setText(employer.businessName);
+                        String effectiveCompany = employer.getEffectiveCompanyName();
+                        if (!effectiveCompany.isEmpty()) {
+                            binding.etBusinessName.setText(effectiveCompany);
                         }
-                        if (!TextUtils.isEmpty(employer.address)) {
-                            binding.etAddress.setText(employer.address);
+
+                        boolean hasStructuredAddress = !TextUtils.isEmpty(employer.addressStreet)
+                                || !TextUtils.isEmpty(employer.addressBarangay)
+                                || !TextUtils.isEmpty(employer.addressCity)
+                                || !TextUtils.isEmpty(employer.addressProvince);
+                        if (hasStructuredAddress) {
+                            binding.etAddressStreet.setText(safeText(employer.addressStreet));
+                            binding.etAddressBarangay.setText(safeText(employer.addressBarangay));
+                            binding.etAddressCity.setText(safeText(employer.addressCity));
+                            binding.etAddressProvince.setText(safeText(employer.addressProvince));
+                        } else if (!TextUtils.isEmpty(employer.address)) {
+                            binding.etAddressStreet.setText(employer.address);
                         }
+
                         if (!TextUtils.isEmpty(employer.contactNumber)) {
                             binding.etContactNumber.setText(employer.contactNumber);
                         }
+                        if (!TextUtils.isEmpty(employer.description)) {
+                            binding.etCompanyDescription.setText(employer.description);
+                        }
                         AvatarLoader.load(binding.ivBusinessLogo, employer.photoBase64, employer.logoUrl);
-                        updateVerificationUi(employer.isVerified, employer.pendingVerification);
+                        updateVerificationUi(employer);
                     } else {
-                        updateVerificationUi(false, false);
+                        updateVerificationUi(null);
                     }
                     binding.layoutSaveBar.setVisibility(View.GONE);
                     isPopulating = false;
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
                     SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                 });
     }
 
-    private void updateVerificationUi(boolean isVerified, boolean pendingVerification) {
+    private void updateVerificationUi(@Nullable Employer employer) {
         if (!isAdded() || binding == null) return;
 
-        if (isVerified) {
+        String verificationStatus = employer != null
+                ? employer.getEffectiveVerificationStatus()
+                : AppConstants.VERIFICATION_UNVERIFIED;
+
+        if (AppConstants.VERIFICATION_VERIFIED.equals(verificationStatus)) {
             binding.chipVerificationBadge.setText("Verified");
-            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+            binding.chipVerificationBadge.setChipBackgroundColor(ColorStateList.valueOf(
                     ContextCompat.getColor(requireContext(), R.color.verified)));
-            binding.tvVerificationSubtitle.setText("Your business is verified and trusted by students.");
+            binding.tvVerificationSubtitle.setText(
+                    "Verified — the admin reviewed the submitted business documents.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
-        } else if (pendingVerification) {
+        } else if (AppConstants.VERIFICATION_PENDING.equals(verificationStatus)) {
             binding.chipVerificationBadge.setText("Pending");
-            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+            binding.chipVerificationBadge.setChipBackgroundColor(ColorStateList.valueOf(
                     ContextCompat.getColor(requireContext(), R.color.primary)));
             binding.tvVerificationSubtitle.setText("Your business documents are under review.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
+        } else if (AppConstants.VERIFICATION_REJECTED.equals(verificationStatus)) {
+            binding.chipVerificationBadge.setText("Rejected");
+            binding.chipVerificationBadge.setChipBackgroundColor(ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.error)));
+            String reason = employer != null && !TextUtils.isEmpty(employer.rejectionReason)
+                    ? "Rejected: " + employer.rejectionReason + ". Re-submit documents in Verification below."
+                    : "Verification was rejected. Open Verification below to resubmit your documents.";
+            binding.tvVerificationSubtitle.setText(reason);
+            binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
         } else {
             binding.chipVerificationBadge.setText("Unverified");
-            binding.chipVerificationBadge.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+            binding.chipVerificationBadge.setChipBackgroundColor(ColorStateList.valueOf(
                     ContextCompat.getColor(requireContext(), R.color.text_secondary)));
-            binding.tvVerificationSubtitle.setText("Open Verification below to submit your business documents.");
+            binding.tvVerificationSubtitle.setText(
+                    "Open Verification below to submit your business documents.");
             binding.tvVerificationSubtitle.setVisibility(View.VISIBLE);
         }
     }
@@ -288,13 +337,13 @@ public class EmployerProfileFragment extends Fragment {
                                 AvatarLoader.load(binding.ivBusinessLogo, base64, null);
                                 SnackbarHelper.show(binding.getRoot(), "Logo updated");
                             })
-                            .addOnFailureListener(e -> {
+                            .addOnFailureListener(exception -> {
                                 if (!isAdded() || binding == null) return;
                                 setLoading(false);
                                 SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
                             });
                 });
-            } catch (Exception e) {
+            } catch (Exception exception) {
                 if (!isAdded()) return;
                 requireActivity().runOnUiThread(() -> {
                     if (!isAdded() || binding == null) return;
@@ -308,37 +357,72 @@ public class EmployerProfileFragment extends Fragment {
     private void saveProfile() {
         if (currentUid == null || binding == null) return;
 
-        String contactPersonName = binding.etContactPersonName.getText() != null
-                ? binding.etContactPersonName.getText().toString().trim() : "";
-        String contactPersonRole = binding.actvContactPersonRole.getText() != null
-                ? binding.actvContactPersonRole.getText().toString().trim() : "";
-        String businessName = binding.etBusinessName.getText() != null
-                ? binding.etBusinessName.getText().toString().trim() : "";
-        String address = binding.etAddress.getText() != null
-                ? binding.etAddress.getText().toString().trim() : "";
-        String contactNumber = binding.etContactNumber.getText() != null
-                ? binding.etContactNumber.getText().toString().trim() : "";
+        String contactPersonName = getTrimmedText(binding.etContactPersonName.getText());
+        String contactPersonRole = getTrimmedText(binding.actvContactPersonRole.getText());
+        String companyName = getTrimmedText(binding.etBusinessName.getText());
+        String addressStreet = getTrimmedText(binding.etAddressStreet.getText());
+        String addressBarangay = getTrimmedText(binding.etAddressBarangay.getText());
+        String addressCity = getTrimmedText(binding.etAddressCity.getText());
+        String addressProvince = getTrimmedText(binding.etAddressProvince.getText());
+        String contactNumber = getTrimmedText(binding.etContactNumber.getText());
+        String companyDescription = getTrimmedText(binding.etCompanyDescription.getText());
 
-        if (TextUtils.isEmpty(businessName)) {
-            binding.tilBusinessName.setError("Business name is required");
-            return;
+        boolean valid = true;
+        if (TextUtils.isEmpty(companyName)) {
+            binding.tilBusinessName.setError("Company name is required");
+            valid = false;
+        } else {
+            binding.tilBusinessName.setError(null);
         }
-        binding.tilBusinessName.setError(null);
+
+        if (TextUtils.isEmpty(addressBarangay)) {
+            binding.tilAddressBarangay.setError("Barangay is required");
+            valid = false;
+        } else {
+            binding.tilAddressBarangay.setError(null);
+        }
+
+        if (TextUtils.isEmpty(addressCity)) {
+            binding.tilAddressCity.setError("Town / City is required");
+            valid = false;
+        } else {
+            binding.tilAddressCity.setError(null);
+        }
+
+        if (TextUtils.isEmpty(addressProvince)) {
+            binding.tilAddressProvince.setError("Province is required");
+            valid = false;
+        } else {
+            binding.tilAddressProvince.setError(null);
+        }
 
         if (!TextUtils.isEmpty(contactNumber) && !contactNumber.matches("^(09|\\+639)\\d{9}$")) {
             binding.tilContactNumber.setError("Enter a valid PH mobile number (e.g., 09171234567)");
-            return;
+            valid = false;
+        } else {
+            binding.tilContactNumber.setError(null);
         }
-        binding.tilContactNumber.setError(null);
+
+        if (!valid) return;
+
+        String fullAddress = JobPostingRules.buildStructuredAddress(
+                addressStreet, addressBarangay, addressCity, addressProvince);
 
         setLoading(true);
 
         Map<String, Object> updates = new HashMap<>();
         updates.put("contactPersonName", contactPersonName);
         updates.put("contactPersonRole", contactPersonRole);
-        updates.put("businessName", businessName);
-        updates.put("address", address);
+        updates.put("companyName", companyName);
+        updates.put("businessName", companyName);
+        updates.put("addressStreet", addressStreet);
+        updates.put("addressBarangay", addressBarangay);
+        updates.put("addressCity", addressCity);
+        updates.put("addressProvince", addressProvince);
+        updates.put("fullAddress", fullAddress);
+        updates.put("address", fullAddress);
         updates.put("contactNumber", contactNumber);
+        updates.put("description", companyDescription);
 
         firestoreHelper.employerDoc(currentUid)
                 .set(updates, SetOptions.merge())
@@ -352,7 +436,7 @@ public class EmployerProfileFragment extends Fragment {
                     binding.layoutSaveBar.setVisibility(View.GONE);
                     SnackbarHelper.show(binding.getRoot(), getString(R.string.profile_saved));
                 })
-                .addOnFailureListener(e -> {
+                .addOnFailureListener(exception -> {
                     if (!isAdded() || binding == null) return;
                     setLoading(false);
                     SnackbarHelper.show(binding.getRoot(), getString(R.string.error_generic));
@@ -363,14 +447,14 @@ public class EmployerProfileFragment extends Fragment {
         androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.logout)
                 .setMessage(R.string.logout_confirm)
-                .setPositiveButton(R.string.logout, (d, which) -> {
+                .setPositiveButton(R.string.logout, (dialogInterface, which) -> {
                     FirebaseAuth.getInstance().signOut();
                     navigateToLogin();
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-                .setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.error));
+                .setTextColor(ContextCompat.getColor(requireContext(), R.color.error));
     }
 
     private void navigateToLogin() {
@@ -386,6 +470,17 @@ public class EmployerProfileFragment extends Fragment {
         binding.progressBar.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.btnSaveProfile.setEnabled(!loading);
         binding.btnChangeLogo.setEnabled(!loading);
+        binding.btnPreviewPublicProfile.setEnabled(!loading);
+    }
+
+    @NonNull
+    private static String safeText(@Nullable String value) {
+        return value != null ? value.trim() : "";
+    }
+
+    @NonNull
+    private static String getTrimmedText(@Nullable CharSequence text) {
+        return text == null ? "" : text.toString().trim();
     }
 
     @Override
