@@ -56,6 +56,13 @@ public class ChatListFragment extends Fragment implements ConversationAdapter.On
 
         isEmployer = getActivity() instanceof EmployerMainActivity;
 
+        if (getActivity() instanceof com.example.studentcareerhub.ui.admin.AdminMainActivity) {
+            binding.hsvJobFilters.setVisibility(View.GONE);
+            binding.tvEmpty.setVisibility(View.VISIBLE);
+            binding.rvConversations.setVisibility(View.GONE);
+            return;
+        }
+
         adapter = new ConversationAdapter(this);
         binding.rvConversations.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvConversations.setAdapter(adapter);

@@ -73,6 +73,9 @@ public class MfaEnrollmentActivity extends AppCompatActivity {
         }
         intent.putExtra(EXTRA_REQUIRED, required);
         intent.putExtra(EXTRA_REENROLL, isReenroll);
+        if (required) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        }
         context.startActivity(intent);
     }
 

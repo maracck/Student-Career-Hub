@@ -79,6 +79,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
     private boolean mapInitialized = false;
     private boolean hasLoadedOnce = false;
+    private boolean hasActiveJobsSnapshot = false;
     private double userLat = AppConstants.DEFAULT_LAT;
     private double userLng = AppConstants.DEFAULT_LNG;
 
@@ -264,6 +265,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     if (!isAdded() || binding == null)
                         return;
                     hasLoadedOnce = true;
+                    hasActiveJobsSnapshot = true;
                     com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
@@ -287,6 +289,7 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
                     if (!isAdded() || binding == null)
                         return;
                     hasLoadedOnce = true;
+                    hasActiveJobsSnapshot = true;
                     com.example.studentcareerhub.util.SkeletonHelper.hide(binding.rvSearchJobs);
                     binding.progressBar.setVisibility(View.GONE);
                     binding.swipeRefresh.setRefreshing(false);
@@ -309,9 +312,30 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
 
         if (currentTab == TAB_SAVED) {
             List<Job> displayedSaved = new ArrayList<>();
-            for (Job job : savedJobs) {
-                if (matchesKeyword(job, query)) {
-                    displayedSaved.add(job);
+            Date savedNow = new Date();
+            if (hasActiveJobsSnapshot) {
+                Map<String, Job> activeJobsById = new HashMap<>();
+                for (Job activeJob : allActiveJobs) {
+                    if (activeJob.jobId != null) {
+                        activeJobsById.put(activeJob.jobId, activeJob);
+                    }
+                }
+                for (Job savedJob : savedJobs) {
+                    if (savedJob.jobId == null) continue;
+                    Job liveJob = activeJobsById.get(savedJob.jobId);
+                    if (liveJob != null
+                            && MatchingUtil.isJobOpenForStudents(liveJob, savedNow)
+                            && matchesKeyword(liveJob, query)) {
+                        liveJob.isSaved = true;
+                        displayedSaved.add(liveJob);
+                    }
+                }
+            } else {
+                for (Job job : savedJobs) {
+                    if (MatchingUtil.isJobOpenForStudents(job, savedNow)
+                            && matchesKeyword(job, query)) {
+                        displayedSaved.add(job);
+                    }
                 }
             }
             jobAdapter.setJobs(displayedSaved);
@@ -624,6 +648,9 @@ public class SearchFragment extends Fragment implements JobAdapter.OnJobClickLis
         job.employerName = entity.employerName;
         job.isVerified = entity.isVerified;
         job.status = entity.status;
+        job.jobState = AppConstants.JOB_ACTIVE.equals(entity.status)
+                ? AppConstants.JOB_STATE_ACTIVE
+                : entity.status;
         job.createdAt = entity.createdAtMillis > 0 ? new Date(entity.createdAtMillis) : null;
         job.latitude = entity.latitude;
         job.longitude = entity.longitude;

@@ -100,26 +100,6 @@ public class ChatActivity extends AppCompatActivity {
         binding.btnVerifyEmailInline.setOnClickListener(
                 v -> EmailVerificationActivity.start(this, currentUserRole, true));
 
-        // Load sender display name and role
-        FirestoreHelper.getInstance().userDoc(currentUid).get()
-                .addOnSuccessListener(doc -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (doc.exists()) {
-                        if (doc.getString("name") != null) {
-                            senderName = doc.getString("name");
-                        }
-                        currentUserRole = doc.getString("role");
-                        if (AppConstants.ROLE_STUDENT.equals(currentUserRole)
-                                && pendingFlaggedReceivedMessage != null
-                                && !alertedWarningMessageIds.contains(pendingFlaggedReceivedMessage.messageId)) {
-                            alertedWarningMessageIds.add(pendingFlaggedReceivedMessage.messageId);
-                            showStudentFeeWarningDialog(
-                                    ChatSafetyHelper.findMatchedKeywords(pendingFlaggedReceivedMessage.text));
-                            pendingFlaggedReceivedMessage = null;
-                        }
-                    }
-                });
-
         if (chatTitle != null && chatTitle.contains(" · ")) {
             String[] parts = chatTitle.split(" · ", 2);
             binding.tvChatTitle.setText(parts[0].trim());
@@ -145,8 +125,47 @@ public class ChatActivity extends AppCompatActivity {
             return false;
         });
 
-        loadConversationAndParticipantInfo();
-        listenToMessages();
+        resolveUserRoleAndLoadChat();
+    }
+
+    public static boolean canOpenDirectChat(
+            @Nullable String userRole,
+            @Nullable String currentUid,
+            @Nullable List<String> participants) {
+        if (AppConstants.ROLE_ADMIN.equals(userRole)) {
+            return false;
+        }
+        if (currentUid == null || currentUid.trim().isEmpty() || participants == null) {
+            return false;
+        }
+        return participants.contains(currentUid);
+    }
+
+    private void resolveUserRoleAndLoadChat() {
+        FirestoreHelper.getInstance().userDoc(currentUid).get()
+                .addOnSuccessListener(doc -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (doc.exists()) {
+                        if (doc.getString("name") != null) {
+                            senderName = doc.getString("name");
+                        }
+                        currentUserRole = doc.getString("role");
+                    }
+                    if (AppConstants.ROLE_ADMIN.equals(currentUserRole)) {
+                        Toast.makeText(
+                                this,
+                                "Admins can only view conversations through the Report Review flow.",
+                                Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
+                    loadConversationAndParticipantInfo();
+                })
+                .addOnFailureListener(e -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, "Could not verify account role.", Toast.LENGTH_SHORT).show();
+                    finish();
+                });
     }
 
     @Override
@@ -180,6 +199,8 @@ public class ChatActivity extends AppCompatActivity {
     private void updateEmailVerificationNotice() {
         boolean verified = EmailVerificationHelper.isEmailVerified();
         binding.layoutVerifyEmailNotice.setVisibility(verified ? View.GONE : View.VISIBLE);
+        binding.btnSend.setEnabled(verified);
+        binding.etMessage.setEnabled(verified);
     }
 
     private void openConversationReport() {
@@ -202,12 +223,12 @@ public class ChatActivity extends AppCompatActivity {
                     }
                     Conversation conversation = FirestoreHelper.safeToObject(doc, Conversation.class);
                     if (conversation == null
-                            || conversation.participants == null
-                            || !conversation.participants.contains(currentUid)) {
+                            || !canOpenDirectChat(currentUserRole, currentUid, conversation.participants)) {
                         Toast.makeText(this, "Only conversation participants can read this chat.", Toast.LENGTH_LONG).show();
                         finish();
                         return;
                     }
+                    listenToMessages();
 
                     if (!TextUtils.isEmpty(applicationId) && TextUtils.isEmpty(conversation.applicationId)) {
                         FirestoreHelper.getInstance().conversationsCol()

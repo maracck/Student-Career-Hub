@@ -84,6 +84,11 @@ public class StudentProfileViewActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_profile_view);
 
+        if (!AuthHelper.isLoggedIn()) {
+            finish();
+            return;
+        }
+
         applicationId = getIntent().getStringExtra(EXTRA_APPLICATION_ID);
         studentId = getIntent().getStringExtra(EXTRA_STUDENT_ID);
         jobId = getIntent().getStringExtra(EXTRA_JOB_ID);
@@ -429,6 +434,13 @@ public class StudentProfileViewActivity extends AppCompatActivity {
         }
     }
 
+    public static boolean isAllowedResumeReference(@Nullable String fileReference) {
+        if (fileReference == null || fileReference.trim().isEmpty()) {
+            return false;
+        }
+        return !fileReference.contains(AppConstants.COL_VERIFICATION_DOCS);
+    }
+
     private void updateResumeSection() {
         TextView tvResumeStatus = findViewById(R.id.tvResumeStatus);
         MaterialButton btnOpenResume = findViewById(R.id.btnOpenResume);
@@ -436,9 +448,9 @@ public class StudentProfileViewActivity extends AppCompatActivity {
             return;
 
         String resolvedResumeUrl = "";
-        if (currentApplication != null && !TextUtils.isEmpty(currentApplication.resumeUrl)) {
+        if (currentApplication != null && isAllowedResumeReference(currentApplication.resumeUrl)) {
             resolvedResumeUrl = currentApplication.resumeUrl;
-        } else if (currentStudent != null && !TextUtils.isEmpty(currentStudent.resumeUrl)) {
+        } else if (currentStudent != null && isAllowedResumeReference(currentStudent.resumeUrl)) {
             resolvedResumeUrl = currentStudent.resumeUrl;
         }
 

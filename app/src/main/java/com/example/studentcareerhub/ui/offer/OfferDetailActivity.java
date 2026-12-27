@@ -77,6 +77,11 @@ public class OfferDetailActivity extends AppCompatActivity {
         binding = ActivityOfferDetailBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
+        if (!AuthHelper.isLoggedIn()) {
+            finish();
+            return;
+        }
+
         ToolbarHelper.setupSecondaryToolbar(this, binding.toolbar, binding.getRoot(), "Written Job Offer");
 
         applicationId = getIntent().getStringExtra(EXTRA_APPLICATION_ID);
@@ -162,10 +167,27 @@ public class OfferDetailActivity extends AppCompatActivity {
                 });
     }
 
+    @NonNull
+    public static String resolveViewerMode(
+            @Nullable String currentUid,
+            @Nullable Application application) {
+        if (currentUid == null || currentUid.trim().isEmpty() || application == null) {
+            return "READ_ONLY";
+        }
+        if (currentUid.equals(application.studentId)) {
+            return AppConstants.ROLE_STUDENT;
+        }
+        if (currentUid.equals(application.employerId)) {
+            return AppConstants.ROLE_EMPLOYER;
+        }
+        return "READ_ONLY";
+    }
+
     private void bindOfferScreen(@NonNull Application application, @Nullable Job job) {
         String currentUid = AuthHelper.getCurrentUid();
-        boolean isStudentViewer = !TextUtils.isEmpty(currentUid) && currentUid.equals(application.studentId);
-        boolean isEmployerViewer = !TextUtils.isEmpty(currentUid) && currentUid.equals(application.employerId);
+        String viewerMode = resolveViewerMode(currentUid, application);
+        boolean isStudentViewer = AppConstants.ROLE_STUDENT.equals(viewerMode);
+        boolean isEmployerViewer = AppConstants.ROLE_EMPLOYER.equals(viewerMode);
         Date now = new Date();
 
         boolean hasConfirmedRecord = OfferHiringPolicy.hasOfferConfirmationRecord(application);

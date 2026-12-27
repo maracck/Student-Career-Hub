@@ -29,7 +29,10 @@ import com.google.android.material.chip.Chip;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.WriteBatch;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 /**
  * Shared misconduct & fraud reporting form (owned by Track E2).
@@ -48,6 +51,7 @@ public class ReportFormActivity extends AppCompatActivity {
     private String targetId;
     @Nullable private String attachmentId;
     @Nullable private String selectedCategory;
+    @Nullable private String currentUserRole;
 
     private final ActivityResultLauncher<String[]> evidencePickerLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::uploadEvidenceFile);
@@ -74,6 +78,11 @@ public class ReportFormActivity extends AppCompatActivity {
         ToolbarHelper.setupSecondaryToolbar(
                 this, binding.toolbar, binding.getRoot(), "Report Misconduct");
 
+        if (!AuthHelper.isLoggedIn()) {
+            finish();
+            return;
+        }
+
         firestoreHelper = FirestoreHelper.getInstance();
         targetType = getIntent().getStringExtra(EXTRA_TARGET_TYPE);
         targetId = getIntent().getStringExtra(EXTRA_TARGET_ID);
@@ -86,6 +95,7 @@ public class ReportFormActivity extends AppCompatActivity {
         }
 
         setupCategoryChips();
+        loadReporterRoleAndRefreshChips();
         loadTargetSummary();
 
         boolean isConversationReport = AppConstants.REPORT_TARGET_CONVERSATION.equals(targetType)
@@ -109,9 +119,54 @@ public class ReportFormActivity extends AppCompatActivity {
         binding.btnSubmitReport.setOnClickListener(v -> submitReport());
     }
 
+    @NonNull
+    public static List<String> getReportCategoriesForRoleAndTarget(
+            @Nullable String reporterRole,
+            @Nullable String targetType) {
+        if (AppConstants.REPORT_TARGET_STUDENT.equals(targetType)
+                || AppConstants.ROLE_EMPLOYER.equals(reporterRole)) {
+            return Collections.unmodifiableList(Arrays.asList(
+                    "Fake or abusive applicant",
+                    "Harassment",
+                    "Other"
+            ));
+        }
+        if (AppConstants.REPORT_TARGET_JOB.equals(targetType)
+                || AppConstants.REPORT_TARGET_EMPLOYER.equals(targetType)
+                || AppConstants.ROLE_STUDENT.equals(reporterRole)) {
+            return Collections.unmodifiableList(Arrays.asList(
+                    "Fake job advertisement",
+                    "Suspicious employer",
+                    "Unpaid compensation",
+                    "Harassment",
+                    "Misleading job description",
+                    "Other"
+            ));
+        }
+        return AppConstants.REPORT_CATEGORIES;
+    }
+
+    private void loadReporterRoleAndRefreshChips() {
+        String reporterUid = AuthHelper.getCurrentUid();
+        if (TextUtils.isEmpty(reporterUid)) {
+            return;
+        }
+        firestoreHelper.userDoc(reporterUid).get()
+                .addOnSuccessListener(userDoc -> {
+                    if (isFinishing() || isDestroyed() || !userDoc.exists()) return;
+                    currentUserRole = userDoc.getString("role");
+                    setupCategoryChips();
+                });
+    }
+
     private void setupCategoryChips() {
-        for (int i = 0; i < AppConstants.REPORT_CATEGORIES.size(); i++) {
-            String label = AppConstants.REPORT_CATEGORIES.get(i);
+        binding.chipGroupCategory.setOnCheckedStateChangeListener(null);
+        binding.chipGroupCategory.removeAllViews();
+        selectedCategory = null;
+
+        List<String> categories = getReportCategoriesForRoleAndTarget(currentUserRole, targetType);
+        for (int i = 0; i < categories.size(); i++) {
+            String label = categories.get(i);
             Chip chip = new Chip(this);
             chip.setId(View.generateViewId());
             chip.setText(label);

@@ -54,6 +54,7 @@ public class SuspendedAccountActivity extends AppCompatActivity {
         if (!TextUtils.isEmpty(suspendedReportId)) {
             intent.putExtra(EXTRA_REPORT_ID, suspendedReportId);
         }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         context.startActivity(intent);
     }
 
@@ -62,6 +63,12 @@ public class SuspendedAccountActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivitySuspendedAccountBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+
+        if (!AuthHelper.isLoggedIn()) {
+            AuthHelper.signOut(this);
+            finish();
+            return;
+        }
 
         role = getIntent().getStringExtra(EXTRA_ROLE);
         suspendedReason = getIntent().getStringExtra(EXTRA_REASON);
